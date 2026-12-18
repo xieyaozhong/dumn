@@ -858,7 +858,7 @@
       this.tweens.push({ o, k, t0: this.t, dur: Math.max(0.01, dur), ease: EASE[ease] || EASE.inOut, walk });
       if (walk && 'x' in k && k.x[1] !== k.x[0]) o.flip = o.type === 'ship' || o.type === 'orni' || o.type === 'tiger' || o.type === 'fig' || o.type === 'kid' || o.type === 'wisp' ? k.x[1] < k.x[0] : o.flip;
     },
-    run(s) { const name = s[1], args = s.slice(2); if (STEP[name]) STEP[name](this, args); else if (FXF[name]) this.addFx(FXF[name](this, args)); },
+    run(s) { const name = s[1], args = s.slice(2); if (!this.ff && window.PixelStage.onStep) window.PixelStage.onStep(name, args); if (STEP[name]) STEP[name](this, args); else if (FXF[name]) this.addFx(FXF[name](this, args)); },
     setupPlay() {
       const spec = this.spec, n = this.opts.choices || 2;
       let you = spec.you ? this.get(spec.you) : null;
@@ -953,7 +953,7 @@
       cx.imageSmoothingEnabled = false; cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
       cx.drawImage(this.buf, sh ? Math.round((Math.random() - 0.5) * 2 * sh) : 0, sh ? Math.round((Math.random() - 0.5) * 2 * sh) : 0);
     },
-    fastForward(sec) { const n = Math.ceil(sec / STEP_DT); for (let i = 0; i < n; i++) this.update(STEP_DT); }
+    fastForward(sec) { const n = Math.ceil(sec / STEP_DT); this.ff = true; for (let i = 0; i < n; i++) this.update(STEP_DT); this.ff = false; }
   };
 
   /* ---------- 驅動 ---------- */
