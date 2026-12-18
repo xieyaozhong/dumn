@@ -33,7 +33,8 @@
 
   /* ---------------- 存檔 ---------------- */
   const KEY = 'golden-path-dune-v1';
-  const DEF = { done: {}, spice: 3, sort: 'chrono', free: false, sound: false, started: false };
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DEF = { done: {}, spice: 3, sort: 'chrono', free: false, sound: false, started: false, anim: !RM };
   let S = load();
   function load() {
     let v = null;
@@ -64,6 +65,8 @@
     document.documentElement.style.setProperty('--accent', a);
   }
   function show(html, era, focusSel) {
+    if (window.PixelStage) PixelStage.stop();
+    clearTimeout(replayT);
     app.classList.remove('in');
     app.innerHTML = html;
     setEra(era);
@@ -74,6 +77,38 @@
   }
   const spiceHud = () => `<span class="spice" title="香料：用來預視，排除一個錯誤選項"><span class="dot"></span>香料 <b id="spiceN">${S.spice}</b></span>`;
   function updateSpice() { const n = $('#spiceN'); if (n) n.textContent = S.spice; }
+
+  /* ---------------- 像素舞台 ---------------- */
+  const PS = () => window.PixelStage;
+  const SCN = () => window.PIXEL_SCENES || {};
+  let replayT = 0;
+  function stageBlock(play, label, cls) {
+    const hud = play ? `<div class="stage-hud">
+        <span class="stage-tip" id="stageTip"><span class="kbd">← → 移動人物，走到光柱下按空白鍵選擇</span><span class="touch">點畫面移動人物，走到光柱下按「選擇」</span></span>
+        <span class="stage-btns"><button class="sbtn touch-only" data-mv="-1" aria-label="向左走">◀</button><button class="sbtn touch-only" data-mv="1" aria-label="向右走">▶</button>
+        <button class="sbtn" data-act="replay" id="replayBtn" hidden>↻ 重播</button><button class="sbtn" data-act="anim" aria-pressed="${S.anim}">演出：${S.anim ? '開' : '關'}</button></span></div>` : '';
+    return `<div class="stage-wrap ${play ? 'sticky' : ''} ${cls || ''}" id="stageWrap"><div class="stage"><canvas id="stage" width="192" height="80" role="img" aria-label="${esc(label || '像素演出畫面')}"></canvas>${hud}</div>${play ? '<div class="stage-prompt" id="stagePrompt" hidden></div>' : ''}</div>`;
+  }
+  function mountStage(spec, key, opts) {
+    const cv = $('#stage', app);
+    if (!cv || !spec || !PS()) { const w = $('#stageWrap', app); if (w && !spec) w.remove(); return; }
+    PS().setEnabled(S.anim);
+    PS().mount(cv, spec, key, opts || {});
+  }
+  function onNear(i) {
+    const pr = $('#stagePrompt', app), tip = $('#stageTip', app);
+    if (!pr) return;
+    if (i == null || !R || R.locked) { pr.hidden = true; if (tip) tip.style.visibility = ''; return; }
+    pr.innerHTML = `<span class="pt"><b>${i + 1}</b>${esc(R.opts[i].t)}</span><button class="btn small primary" data-act="opt" data-i="${i}">選擇這條路</button>`;
+    pr.hidden = false; if (tip) tip.style.visibility = 'hidden';
+    sfx.tick();
+  }
+  function showReplayLater() {
+    clearTimeout(replayT);
+    const b = $('#replayBtn', app); if (b) b.hidden = true;
+    const ms = (PS() && S.anim ? PS().remaining() * 1000 : 0) + 300;
+    replayT = setTimeout(() => { const bb = $('#replayBtn', app); if (bb) bb.hidden = false; }, ms);
+  }
 
   /* ---------------- 音效 ---------------- */
   let AC = null, wind = null;
@@ -134,6 +169,7 @@
       <section class="title-screen">
         <h1 class="title-v">金色通道</h1>
         <div class="title-side">
+          ${stageBlock(false, '沙漠夜色中的像素演出', 'title-stage')}
           <span class="kicker">A Dune Chronicle Game</span>
           <h2>沙丘全編年 · 互動冒險</h2>
           <span class="en">Twenty-three novels. Fifteen thousand years. One path.</span>
@@ -148,12 +184,14 @@
           <p class="title-foot">非官方粉絲作品 · 劇情敘述皆為原創改寫</p>
         </div>
       </section>`, 'muaddib');
+    mountStage(SCN()._title, 'title', { play: false });
   }
 
   function renderPrologue() {
     S.started = true; save();
     show(`
       <div class="topbar"><button class="btn ghost" data-act="title">← 標題</button>${spiceHud()}</div>
+      ${stageBlock(false, '另一記憶中的祖先行列')}
       <section class="prologue prose">
         <span class="kicker">序章 · 香料之苦</span>
         <h2>你剛喝下生命之水。</h2>
@@ -163,6 +201,7 @@
         <p>你身上帶著一點香料。必要時，燃燒它來「預視」——它會替你熄滅一條錯誤的路。</p>
         <p style="text-indent:0;margin-top:2em"><button class="btn primary" data-act="chronicle">打開編年史 →</button></p>
       </section>`, 'eve');
+    mountStage(SCN()._prologue, 'prologue', { play: false });
   }
 
   /* ---------------- 編年史 ---------------- */
@@ -236,6 +275,7 @@
     const L = order(), num = L.indexOf(b) + 1, E = ERAS[b.era], d = S.done[b.id];
     show(`
       <div class="topbar"><button class="btn ghost" data-act="chronicle">← 編年史</button>${spiceHud()}</div>
+      ${stageBlock(false, b.title)}
       <section class="book-hero">
         ${glyph(b.era)}
         <span class="kicker">第 ${num} 部 · ${E.name}</span>
@@ -253,6 +293,7 @@
           ${d ? `<button class="btn" data-act="summary" data-id="${b.id}">閱讀劇情摘要</button>` : ''}
         </div>
       </section>`, b.era, '.btn.primary');
+    mountStage((SCN()[b.id] || [])[0], 'book:' + b.id, { play: false });
   }
 
   /* ---------------- 場景 ---------------- */
@@ -274,6 +315,7 @@
         <div class="ct"><b>${esc(b.title)}</b>${esc(b.en)}</div>
         <div class="dots" aria-label="第 ${si + 1} / ${b.scenes.length} 個岔路口">${dots}</div>
       </div>
+      ${stageBlock(true, sc.title)}
       <article class="scene">
         <div class="place">${esc(sc.place || '')}</div>
         <h2 tabindex="-1">${esc(sc.title)}</h2>
@@ -288,6 +330,8 @@
         </div>
         <div id="result" aria-live="polite"></div>
       </article>`, b.era, '.scene h2');
+    const spec = (SCN()[b.id] || [])[si];
+    mountStage(spec, b.id + ':' + si, { play: true, choices: R.opts.length, onNear, onPick: i => choose(i) });
   }
 
   function choose(j) {
@@ -295,6 +339,7 @@
     const btns = $$('.opt', app); const o = R.opts[j];
     if (!o || (btns[j] && btns[j].disabled)) return;
     R.locked = true;
+    onNear(null); const tip = $('#stageTip', app); if (tip) tip.textContent = '演出中……';
     btns.forEach((bt, i) => { bt.disabled = true; if (i === j) bt.classList.add('picked', o.ok ? 'right' : 'wrong'); else bt.classList.add('faded'); });
     $('.hint-btn', app) && ($('.hint-btn', app).disabled = true);
     const sc = R.b.scenes[R.si];
@@ -309,6 +354,8 @@
   }
   function settle(o, right, skipped) {
     const sc = R.b.scenes[R.si];
+    if (PS() && PS().current()) { PS().beat(right ? 'canon' : 'vision'); showReplayLater(); }
+    setTimeout(() => { const tip = $('#stageTip', app); if (tip) tip.textContent = right ? '金色通道' : '分歧幻象 → 真實的歷史'; }, 50);
     const counts = right && !skipped;
     R.marks[R.si] = counts; if (counts) R.c++;
     const last = R.si === R.b.scenes.length - 1;
@@ -325,6 +372,8 @@
     html += `<div class="cont"><button class="btn primary" data-act="next">${last ? '收錄這段記憶' : '繼續'} →</button></div>`;
     const box = $('#result', app);
     box.innerHTML = html;
+    const sw = $('#stageWrap.sticky', app);
+    box.style.scrollMarginTop = (sw && getComputedStyle(sw).position === 'sticky' ? sw.offsetHeight + 12 : 12) + 'px';
     const nb = $('[data-act="next"]', box);
     setTimeout(() => { nb.focus({ preventScroll: true }); box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, 120);
   }
@@ -336,7 +385,7 @@
     const cand = R.opts.map((o, i) => (!o.ok && !btns[i].disabled ? i : -1)).filter(i => i >= 0);
     if (!cand.length) return;
     const k = cand[Math.floor(Math.random() * cand.length)];
-    btns[k].disabled = true; btns[k].classList.add('dim');
+    btns[k].disabled = true; btns[k].classList.add('dim'); if (PS()) PS().dimMark(k);
     S.spice -= 1; R.hinted = true; save(); updateSpice();
     if (hb) { hb.disabled = true; hb.textContent = '預視已用'; }
     sfx.tick();
@@ -426,6 +475,7 @@
     ];
     const tier = tiers.find(x => r >= x[0]);
     show(`
+      ${stageBlock(false, '沙丘的黎明')}
       <section class="ending">
         ${glyph('scatter')}
         <span class="kicker" style="display:block;margin-top:12px">終章 · 甦醒</span>
@@ -447,6 +497,7 @@
           <button class="btn ghost" data-act="reset">清除進度，重新開始</button>
         </div>
       </section>`, 'scatter');
+    mountStage(SCN()._ending, 'ending', { play: false });
     sfx.good();
   }
 
@@ -460,6 +511,7 @@
         <p>《金色通道》把《沙丘》宇宙的 ${BOOKS.length} 部長篇小說，依故事發生的年代排成一條長達一萬五千年的編年史。每一部小說都有幾個關鍵的岔路口，請選出「真正發生過」的那一條路。</p>
         <p>選對了，就是金色通道；選錯了，你會先看見一段「分歧幻象」，然後歷史仍會回到它原本的形狀。每部小說結束後，都會整理出完整的劇情摘要與解鎖的人物圖鑑。</p>
         <p>「香料」可以用來預視，熄滅一個錯誤選項。第一次收錄一部小說時若全數選對，可得 1 份香料；通過試煉小遊戲（戈姆刺、吉奈斯持盾決鬥、騎乘沙蟲）也能得到香料。</p>
+        <p>每個岔路口上方都有一個像素舞台：用 ← → 鍵（手機可點畫面或按 ◀ ▶）走動人物，走到標著 1、2 的光柱下按空白鍵，就能做出選擇；直接點下方的文字選項也可以。選擇後會播放像素演出，可隨時按「重播」，或用「演出」按鈕關閉動畫。</p>
         <p>想照出版順序閱讀，或直接跳到某一部，可以在編年史切換「出版順序」或開啟「自由閱讀」。進度會自動存在這台裝置的瀏覽器裡。</p>
       </div>
       <h3 style="font-size:19px;margin-top:26px">收錄書目（依出版年份）</h3>
@@ -766,6 +818,12 @@
       el.setAttribute('aria-pressed', S.sound);
       el.textContent = S.sound ? '🔊 沙漠之風：開' : '🔈 沙漠之風：關';
     },
+    replay: () => { if (PS()) { PS().replay(); showReplayLater(); } },
+    anim: (d, el) => {
+      S.anim = !S.anim; save();
+      if (PS()) PS().setEnabled(S.anim);
+      el.setAttribute('aria-pressed', S.anim); el.textContent = '演出：' + (S.anim ? '開' : '關');
+    },
     reset: () => {
       if (!window.confirm('確定要清除所有進度與香料嗎？這個動作無法復原。')) return;
       S = Object.assign({}, DEF, { done: {} }); save(); renderTitle();
@@ -780,13 +838,32 @@
   window.addEventListener('keydown', e => {
     if (!ov.hidden) { if (G && G.onKey && G.onKey(e, 'down')) return; return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (R && !R.locked && PS() && PS().current()) {
+      const k = e.key;
+      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); PS().input(-1); return; }
+      if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); PS().input(1); return; }
+      const ae = document.activeElement, onCtl = ae && /^(BUTTON|A|INPUT|TEXTAREA)$/.test(ae.tagName);
+      if ((k === ' ' || k === 'Enter') && !onCtl && PS().current().near != null) { e.preventDefault(); PS().interact(); return; }
+    }
     if (R && !R.locked && /^[1-4]$/.test(e.key)) {
       const i = +e.key - 1; if (R.opts && R.opts[i]) { e.preventDefault(); choose(i); }
     } else if (R && !R.locked && (e.key === 'h' || e.key === 'H')) {
       hint();
     }
   });
-  window.addEventListener('keyup', e => { if (!ov.hidden && G && G.onKey) G.onKey(e, 'up'); });
+  window.addEventListener('keyup', e => {
+    if (!ov.hidden && G && G.onKey) { G.onKey(e, 'up'); return; }
+    if (PS() && /^(ArrowLeft|ArrowRight|a|A|d|D)$/.test(e.key)) PS().input(0);
+  });
+  // 點畫面走動、按住方向鍵按鈕
+  app.addEventListener('click', e => {
+    if (e.target.id !== 'stage' || !R || R.locked || !PS() || !PS().current()) return;
+    const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PS().W;
+    const m = PS().pickAt(x); PS().walkTo(m ? m.x : x);
+  });
+  app.addEventListener('pointerdown', e => { const b = e.target.closest('[data-mv]'); if (b && PS()) { e.preventDefault(); PS().input(+b.dataset.mv); } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => app.addEventListener(ev, e => { const b = e.target.closest && e.target.closest('[data-mv]'); if (b && PS()) PS().input(0); }, true));
+  window.addEventListener('blur', () => { if (PS()) PS().input(0); });
   // 第一次互動後才能啟動音訊
   window.addEventListener('pointerdown', function once() { if (S.sound) startWind(); window.removeEventListener('pointerdown', once); }, { passive: true });
 
