@@ -6,10 +6,10 @@
 
   /* ---------------- 陣營 ---------------- */
   const FAC = {
-    human:     { n: '聯盟軍', melee: '步兵', ranged: '射手', body: '#4f6f9e', trim: '#c8d8f0', skin: '#e8c4a0', beam: '#9ad8ff', hq: 'dome' },
-    atreides:  { n: '亞崔迪軍', melee: '亞崔迪士兵', ranged: '雷射槍手', body: '#3f7a4e', trim: '#d8e6a0', skin: '#e8c4a0', beam: '#ff6a5a', hq: 'gate' },
-    fremen:    { n: '弗瑞曼人', melee: '死士', ranged: '毛拉槍手', body: '#9c7c52', trim: '#4a90e8', skin: '#c89a70', beam: '#ffe08a', hq: 'cave', mod: { dmg: 1.15 }, harv: '採集車' },
-    bg:        { n: '姊妹會', melee: '侍僧戰士', ranged: '聖母', body: '#2c2434', trim: '#b9a3ea', skin: '#e8c4a0', beam: '#d8b8ff', hq: 'ship', mod: { dmg: 1.1 } },
+    human:     { n: '聯盟軍', melee: '步兵', ranged: '射手', heavy: '重裝兵', body: '#4f6f9e', trim: '#c8d8f0', skin: '#e8c4a0', beam: '#9ad8ff', hq: 'dome' },
+    atreides:  { n: '亞崔迪軍', melee: '亞崔迪士兵', ranged: '雷射槍手', heavy: '劍術大師', body: '#3f7a4e', trim: '#d8e6a0', skin: '#e8c4a0', beam: '#ff6a5a', hq: 'gate' },
+    fremen:    { n: '弗瑞曼人', melee: '戰士', ranged: '毛拉槍手', heavy: '死亡指令手', body: '#9c7c52', trim: '#4a90e8', skin: '#c89a70', beam: '#ffe08a', hq: 'cave', mod: { dmg: 1.15 }, harv: '採集車' },
+    bg:        { n: '姊妹會', melee: '侍僧戰士', ranged: '聖母', heavy: '魅音姊妹', body: '#2c2434', trim: '#b9a3ea', skin: '#e8c4a0', beam: '#d8b8ff', hq: 'ship', mod: { dmg: 1.1 } },
     machine:   { n: '思考機器', melee: '戰鬥機器人', ranged: '哨兵機器人', body: '#a0a6b0', trim: '#5a6068', eye: '#ff3b3b', beam: '#ff3b3b', robot: 1, mod: { hp: 1.15 } },
     tleilax:   { n: '特雷拉克斯', melee: '面舞者', ranged: '衛兵', body: '#6a6a74', trim: '#d0d0c0', skin: '#b8b0a0', beam: '#9aff7a' },
     harkonnen: { n: '哈肯能軍', melee: '哈肯能士兵', ranged: '雷射槍手', body: '#28334a', trim: '#ff8a3a', skin: '#e0b090', beam: '#ff8a3a', mod: { hp: 0.95 } },
@@ -19,6 +19,7 @@
   const UT = {
     trooper:   { hp: 70, dmg: 7, rate: 0.8, rng: 7, spd: 19, cost: 60, bt: 4, r: 2.6 },
     gunner:    { hp: 46, dmg: 8, rate: 1.1, rng: 32, spd: 17, cost: 85, bt: 5, r: 2.6 },
+    heavy:     { hp: 150, dmg: 13, rate: 0.9, rng: 7, spd: 15, cost: 140, bt: 7, r: 3.2 },
     harvester: { hp: 150, dmg: 0, rate: 1, rng: 0, spd: 12, cost: 120, bt: 6, r: 4.5 },
     melee:     { hp: 60, dmg: 7, rate: 0.9, rng: 7, spd: 18, r: 2.6 },
     ranged:    { hp: 42, dmg: 7, rate: 1.2, rng: 30, spd: 16, r: 2.6 },
@@ -60,18 +61,19 @@
       this.queue = []; this.qt = 0; this.rally = { x: spec.hq.x + 22, y: spec.hq.y };
       this.wave = 0; this.nextWave = spec.waves ? spec.waves.first : 1e9;
       this.nextWorm = spec.worms ? spec.worms.first : 1e9; this.ws = [];
-      this.eharvKilled = 0; this.forceMove = false;
+      this.eharvKilled = 0; this.forceMove = false; this.heroKills = {}; this.wormKills = 0;
       this.hq = this.addB('hq', 0, spec.hq.x, spec.hq.y, spec.hq.n);
       (spec.foeB || []).forEach(([k, x, y, n]) => this.addB(k, 1, x, y, n));
       (spec.start || []).forEach(([k, x, y]) => this.addU(k, 0, x, y));
+      for (let i = 0; i < (this.ctx.merc || 0); i++) this.addU('trooper', 0, spec.hq.x + 16 + (i % 3) * 6, spec.hq.y + 14 + Math.floor(i / 3) * 6);
       (this.ctx.heroes || []).forEach((h, i) => this.addHero(h, spec.hq.x + 24 + (i % 2) * 8, spec.hq.y - 10 + i * 7));
       (spec.garrison || []).forEach(([k, x, y]) => { const u = this.addU(k, 1, x, y); u.post = { x, y }; });
       // 英雄越多，敵軍越強：每位出戰英雄讓敵方建築更堅固，並多一名守軍
-      const nh = (this.ctx.heroes || []).length;
+      const LV = this.ctx.levels || {}, nh = (this.ctx.heroes || []).length, nw = (this.ctx.heroes || []).reduce((a, h) => a + 1 + 0.25 * ((LV[h] || 1) - 1), 0);
       if (nh && spec.type !== 'defend') {
-        this.E.forEach(e => { if (e.b && e.team === 1) { e.hp = e.max = Math.round(e.max * (1 + 0.08 * nh)); } });
+        this.E.forEach(e => { if (e.b && e.team === 1) { e.hp = e.max = Math.round(e.max * (1 + 0.08 * nw)); } });
         const tg = this.E.filter(e => e.b && e.team === 1);
-        for (let i = 0; i < nh && tg.length; i++) { const b = tg[i % tg.length]; const u = this.addU(i % 2 ? 'ranged' : 'melee', 1, b.x - b.w / 2 - 8, b.y - 8 + (i % 3) * 8); u.post = { x: u.x, y: u.y }; }
+        for (let i = 0; i < Math.round(nw) && tg.length; i++) { const b = tg[i % tg.length]; const u = this.addU(i % 2 ? 'ranged' : 'melee', 1, b.x - b.w / 2 - 8, b.y - 8 + (i % 3) * 8); u.post = { x: u.x, y: u.y }; }
         if (spec.eharv) this.E.forEach(e => { if (e.kind === 'eharv') { e.hp = e.max = Math.round(e.max * (1 + 0.1 * nh)); } });
       }
       if (nh && spec.type === 'defend') this.waveBoost = nh;
@@ -104,7 +106,8 @@
     }
     addHero(hid, x, y) {
       const c = this.C[hid]; if (!c) return null;
-      const u = { id: this.id++, kind: 'hero', hid, team: 0, x, y, hp: c.hp * 0.75, max: c.hp * 0.75, dmg: c.dmg * 0.55, rate: 0.85, rng: c.rng, spd: c.spd, r: 3,
+      const lv = (this.ctx.levels && this.ctx.levels[hid]) || 1, hm = 1 + 0.12 * (lv - 1), dm = 1 + 0.1 * (lv - 1);
+      const u = { id: this.id++, kind: 'hero', hid, lv, cdm: 1 - 0.06 * (lv - 1), team: 0, x, y, hp: c.hp * 0.75 * hm, max: c.hp * 0.75 * hm, dmg: c.dmg * 0.55 * dm, rate: 0.85, rng: c.rng, spd: c.spd, r: 3,
         cd: 0, ord: null, tgt: null, f: 1, anim: 0, fac: this.youF, col: c.c, acd: c.ab.cd * 0.4, abk: c.ab.k, hitT: 0, stun: 0, name: c.n };
       this.E.push(u); return u;
     }
@@ -155,7 +158,7 @@
     }
     ability(u) {
       if (!u || u.dead || u.kind !== 'hero' || u.acd > 0 || u.stun > 0 || this.over) return false;
-      const c = this.C[u.hid]; u.acd = c.ab.cd; const k = c.ab.k;
+      const c = this.C[u.hid]; u.acd = c.ab.cd * (u.cdm || 1); const k = c.ab.k;
       const foes = this.E.filter(e => !e.dead && !e.b && e.team === 1);
       const allies = this.E.filter(e => !e.dead && !e.b && e.team === 0);
       const near = (list, r) => list.filter(e => d2(u, e) <= r);
@@ -205,10 +208,11 @@
       if (e.armor > 0) d *= 0.5;
       e.hp -= d; e.hitT = 0.25;
       if (src && !e.b && !e.tgt && !(e.ord && e.ord.t === 'move' && !e.ord.am) && src.team !== e.team && !src.dead) e.tgt = src;
-      if (e.hp <= 0) this.kill(e, src && src.kind === 'worm' ? 'worm' : '');
+      if (e.hp <= 0) this.kill(e, '', src);
     }
-    kill(e, cause) {
+    kill(e, cause, src) {
       if (e.dead) return; e.dead = true; e.hp = 0;
+      if (e.team === 1 && !e.b) { if (src && src.kind === 'hero') this.heroKills[src.hid] = (this.heroKills[src.hid] || 0) + 1; if (cause === 'worm') this.wormKills++; }
       if (e.b) {
         this.burst(e.x, e.y, 34, ['#ff6a1a', '#ffb43a', '#fff0a0', '#5a5a5a']); this.fx.push({ k: 'boom', x: e.x, y: e.y, t: 0, d: 0.8, r: e.w * 0.8 });
         this.sound('boom');
@@ -528,7 +532,7 @@
       const o = this.over || {};
       return { win: !!o.win, why: o.why || '', stars: o.stars || 0, heroesOk: !!o.heroesOk, third: !!o.third, time: Math.round(this.t),
         fallen: this.fallen.slice(), recruited: this.recruited.filter(h => this.fallen.indexOf(h) < 0), recruitedFallen: this.recruited.filter(h => this.fallen.indexOf(h) >= 0),
-        used: Object.assign({}, this.used), lost: this.lost, killed: this.killed, collected: Math.round(this.collected) };
+        used: Object.assign({}, this.used), lost: this.lost, killed: this.killed, collected: Math.round(this.collected), heroKills: Object.assign({}, this.heroKills), wormKills: this.wormKills, deployed: this.heroIds.slice() };
     }
   }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -541,7 +545,7 @@
     const S = sim.spec, mine = sim.units(0);
     const harv = mine.filter(u => u.kind === 'harvester').length;
     if (sim.fields.length && harv < 2 && sim.canTrain('harvester')) sim.train('harvester');
-    else { const k = (sim._tk = (sim._tk || 0) + 1) % 3 === 0 ? 'gunner' : 'trooper'; if (sim.canTrain(k)) sim.train(k); else if (sim.canTrain('trooper')) sim.train('trooper'); }
+    else { const n = (sim._tk = (sim._tk || 0) + 1) % 5; const k = n === 0 ? 'heavy' : n === 2 ? 'gunner' : 'trooper'; if (sim.canTrain(k)) sim.train(k); else if (k !== 'heavy' && sim.canTrain('trooper')) sim.train('trooper'); }
     const army = mine.filter(u => u.kind !== 'harvester');
     sim.heroes().forEach(h => { if (h.acd <= 0 && sim.E.some(e => !e.dead && !e.b && e.team === 1 && d2(e, h) < 36)) sim.ability(h); });
     // 躲蟲
@@ -615,7 +619,7 @@
     }
     build() {
       const S = this.spec, F = FAC[S.you], J = window.JOURNEY || {}, IT = J.ITEMS || {};
-      const train = [['trooper', F.melee], ['gunner', F.ranged]];
+      const train = [['trooper', F.melee], ['gunner', F.ranged], ['heavy', F.heavy || '重裝兵']];
       if (S.fields) train.push(['harvester', F.harv || '採集車']);
       this.trainList = train;
       const items = [];
@@ -629,7 +633,7 @@
         <div class="rts-view" id="rView"><canvas id="rCv" width="${W}" height="${H}" aria-label="${S.name}戰場"></canvas>
           <div class="rts-msg" id="rMsg" aria-live="polite"></div><div class="rts-banner" id="rBan" hidden></div></div>
         <div class="rts-bar" id="rBar">
-          <div class="rg" role="group" aria-label="生產">${train.map(([k, n], i) => `<button class="rb" data-r="train" data-k="${k}"><b>${n}</b><small>${UT[k].cost}<span class="kbd"> · ${'UIO'[i]}</span></small><i class="q" data-q="${k}"></i></button>`).join('')}</div>
+          <div class="rg" role="group" aria-label="生產">${train.map(([k, n], i) => `<button class="rb" data-r="train" data-k="${k}"><b>${n}</b><small>${UT[k].cost}<span class="kbd"> · ${'UIOP'[i]}</span></small><i class="q" data-q="${k}"></i></button>`).join('')}</div>
           <div class="rg heroes" id="rHeroes" role="group" aria-label="英雄"></div>
           ${items.length ? `<div class="rg" role="group" aria-label="道具">${items.map(k => `<button class="rb item" data-r="item" data-k="${k}"><b>${IT[k] ? IT[k].i + ' ' + IT[k].n : k}</b><small>${k === 'atomics' ? '剩 ' + this.ctx.items.atomics : '一次'}</small></button>`).join('')}</div>` : ''}
           <div class="rg sys" role="group" aria-label="指令">
@@ -665,6 +669,7 @@
           while (this.acc >= STEP && n++ < 240) { if (this.sim.auto) autoplay(this.sim, STEP); this.sim.step(STEP); this.acc -= STEP; }
         }
         this.drainEvents();
+        if (this.ctx.tutorial && !this.sim.over) this.tutTick();
         this.render(); this.hud();
         if (this.sim.over && !this.ended) { this.ended = true; setTimeout(() => this.showEnd(), 1100); }
         this.raf = requestAnimationFrame(loop);
@@ -673,10 +678,17 @@
       this.say(this.spec.brief, '');
     }
     destroy() { this.dead = true; cancelAnimationFrame(this.raf); }
+    tutTick() {
+      const T = [[1.2, '教學：先按下方的「全軍」，選取所有部隊。'], [8, '教學：選取後點地面就會前進，點敵人就會集中攻擊。'],
+        [16, '教學：資源夠了就訓練士兵；重裝兵最耐打，射手能從遠處攻擊。'], [25, '教學：英雄按鈕點一下是選取，再點一下就施放技能。'],
+        [34, '教學：英雄血量太低會自動撤回基地休養——別讓他們死在戰場上。']];
+      this.tut = this.tut || 0;
+      if (this.tut < T.length && this.sim.t >= T[this.tut][0]) { const m = this.host.querySelector('#rMsg'); this.say(T[this.tut][1], 'good'); clearTimeout(this.sayT); this.sayT = setTimeout(() => { if (m) m.className = 'rts-msg'; }, 6500); this.tut++; }
+    }
     heroBtns() {
       const box = this.host.querySelector('#rHeroes');
       const hs = this.sim.heroes();
-      box.innerHTML = hs.map((h, i) => { const c = this.sim.C[h.hid]; return `<button class="rb hero" data-r="hero" data-k="${h.id}" style="--hc:${c.c}" title="${c.ab.d}"><b>${c.n.split('·')[0]}</b><small>${c.ab.n}<span class="kbd"> · ${'QWER'[i] || ''}</span></small><i class="hp"><i></i></i><i class="cdv"></i></button>`; }).join('');
+      box.innerHTML = hs.map((h, i) => { const c = this.sim.C[h.hid]; return `<button class="rb hero" data-r="hero" data-k="${h.id}" style="--hc:${c.c}" title="${c.ab.d}"><b>${c.n.split('·')[0]} <em class="lv">Lv${h.lv || 1}</em></b><small>${c.ab.n}<span class="kbd"> · ${'QWER'[i] || ''}</span></small><i class="hp"><i></i></i><i class="cdv"></i></button>`; }).join('');
       box.hidden = !hs.length;
       this.heroSig = hs.map(h => h.id).join(',');
     }
@@ -744,7 +756,7 @@
       if (k === 'a') { this.cmd('all'); return true; }
       if (k === 'f') { this.cmd('mode', null, this.host.querySelector('#rMode')); return true; }
       if (k === 'escape') { this.target = null; this.cv.classList.remove('aim'); this.sel = []; return true; }
-      const ti = 'uio'.indexOf(k); if (ti >= 0 && this.trainList[ti]) { const b = this.host.querySelector(`[data-k="${this.trainList[ti][0]}"]`); this.cmd('train', this.trainList[ti][0], b); return true; }
+      const ti = 'uiop'.indexOf(k); if (ti >= 0 && this.trainList[ti]) { const b = this.host.querySelector(`[data-k="${this.trainList[ti][0]}"]`); this.cmd('train', this.trainList[ti][0], b); return true; }
       const ai = 'qwer'.indexOf(k); if (ai >= 0 && hs[ai]) { s.ability(hs[ai]); return true; }
       if (/^[1-4]$/.test(k) && hs[+k - 1]) { this.sel = [hs[+k - 1]]; this.selSound(); return true; }
       return false;
@@ -895,10 +907,11 @@
         if (u.kind === 'ranged') px(f > 0 ? 3 : -4, -4, 2, 1, '#ff3b3b');
         return;
       }
-      const hero = u.kind === 'hero', tall = hero ? 1 : 0;
+      const hero = u.kind === 'hero', heavy = u.kind === 'heavy', tall = hero || heavy ? 1 : 0;
       const body = hero ? F.body : F.body, trim = hero ? u.col : F.trim;
       px(-1, -1, 1, 1, '#2a2420'); px(1, -1, 1, 1, '#2a2420'); if (step) px(-1, -2, 1, 1, '#2a2420'); else px(1, -2, 1, 1, '#2a2420');
       px(-1, -4 - tall, 3, 3 + tall, body); px(0, -4 - tall, 1, 1, trim);
+      if (heavy) { px(-2, -4 - tall, 5, 2, trim); px(-2, -2 - tall, 1, 2, body); px(2, -2 - tall, 1, 2, body); }
       if (hero) { px(f > 0 ? -2 : 2, -4 - tall, 1, 4, trim); }
       px(-1, -6 - tall, 3, 2, F.skin || '#e8c4a0');
       if (u.fac === FAC.fremen || F === FAC.fremen) px(f > 0 ? 1 : -1, -6 - tall, 1, 1, '#4a90e8');
