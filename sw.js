@@ -1,9 +1,9 @@
 /* 金色通道 · 離線快取 */
-const VERSION = 'golden-path-v9';
+const VERSION = 'golden-path-v10';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/data-1.js', './js/data-2.js', './js/data-3.js', './js/data-4.js',
-  './js/journey.js', './js/events.js', './js/cards.js', './js/music.js', './js/pixel.js', './js/stages.js', './js/app.js',
+  './js/journey.js', './js/events.js', './js/cards.js', './js/portraits.js', './js/music.js', './js/pixel.js', './js/stages.js', './js/app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-64.png'
 ];

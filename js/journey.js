@@ -5,7 +5,7 @@
   /* ---------- 人手（同伴） ---------- */
   // hp/dmg/rng/spd：戰場數值；ab：主動技能；pas：劇情中的被動效果
   const COMPANIONS = {
-    xavier:  { n: '薩維爾·哈肯能', e: 'Xavier Harkonnen', role: '聯盟軍官', c: '#7fc4d6', hp: 230, dmg: 15, rng: 8, spd: 22,
+    xavier:  { n: '澤維爾·哈肯能', e: 'Xavier Harkonnen', role: '聯盟軍官', c: '#7fc4d6', hp: 230, dmg: 15, rng: 8, spd: 22,
       ab: { k: 'rally', n: '堅守陣線', d: '附近友軍 8 秒內受到的傷害減半。', cd: 22 } },
     vorian:  { n: '沃里安·亞崔迪', e: 'Vorian Atreides', role: '艦隊指揮官', c: '#9ad8ff', hp: 200, dmg: 13, rng: 30, spd: 22,
       ab: { k: 'volley', n: '艦隊齊射', d: '對周圍一大片敵人造成傷害。', cd: 20 } },

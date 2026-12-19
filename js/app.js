@@ -34,13 +34,13 @@
   /* ---------------- 存檔 ---------------- */
   const KEY = 'golden-path-dune-v1';
   const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const DEF = { done: {}, started: false, anim: !RM, music: true, sfxOn: true, vol: 0.7, run: null, endings: {}, runs: 0, seenPrologue: false, last: null, ach: {}, best: {}, won: {}, tutRts: false };
+  const DEF = { done: {}, started: false, anim: !RM, music: true, sfxOn: true, vol: 0.7, run: null, endings: {}, runs: 0, seenPrologue: false, last: null, ach: {}, best: {}, won: {}, met: {} };
   let S = load();
   function load() {
     let v = null;
     try { v = JSON.parse(localStorage.getItem(KEY)); } catch (e) { v = null; }
     v = v && typeof v === 'object' ? v : {};
-    const o = Object.assign({}, DEF, v, { done: Object.assign({}, v.done || {}), endings: Object.assign({}, v.endings || {}), ach: Object.assign({}, v.ach || {}), best: Object.assign({}, v.best || {}), won: Object.assign({}, v.won || {}) });
+    const o = Object.assign({}, DEF, v, { done: Object.assign({}, v.done || {}), endings: Object.assign({}, v.endings || {}), ach: Object.assign({}, v.ach || {}), best: Object.assign({}, v.best || {}), won: Object.assign({}, v.won || {}), met: Object.assign({}, v.met || {}) });
     if (o.run && (typeof o.run !== 'object' || !o.run.party || !o.run.route)) o.run = null;
     delete o.spice; delete o.sort; delete o.free;
     return o;
@@ -205,7 +205,7 @@
   function addItem(id, n) { const I = S.run.items; I[id] = (I[id] || 0) + (n || 1); }
   function recruit(id, where) {
     if (!J.COMPANIONS[id] || S.run.party[id]) return false;
-    S.run.party[id] = { alive: true, at: where, xp: 0 }; jlog(CN(id) + '在' + where + '加入了隊伍。', 'good');
+    S.run.party[id] = { alive: true, at: where, xp: 0 }; meet(id); jlog(CN(id) + '在' + where + '加入了隊伍。', 'good');
     if (aliveIds().length >= 6) unlock('full_party');
     return true;
   }
@@ -252,7 +252,8 @@
               <button class="btn" data-act="routes">開始新的旅程</button>`
               : '<button class="btn primary" data-act="routes">開始旅程</button>'}
             <button class="btn" data-act="endings">結局與成就（${nEnd}/${tEnd} · 🏆 ${EV.ACHIEVEMENTS.filter(a => S.ach[a.id]).length}）</button>
-            <button class="btn" data-act="codex">另一記憶 · 人物圖鑑</button>
+            <button class="btn" data-act="people">人物卡冊（${Object.keys(S.met).filter(k => PO() && PO().CHARS[k]).length}/${PO() ? Object.keys(PO().CHARS).length : 0}）</button>
+            <button class="btn" data-act="codex">另一記憶 · 圖鑑</button>
             <button class="btn" data-act="about">玩法與書目</button>
             <button class="btn" data-act="install" ${installEvt ? '' : 'hidden'}>⬇ 安裝成 App</button>
             <button class="btn ghost" data-act="music" aria-pressed="${S.music}">${S.music ? '♪ 配樂：開' : '♪ 配樂：關'}</button>
@@ -375,7 +376,7 @@
     const go = { t: inside ? `繼續這段記憶（第 ${Math.min(r.cur.si + 1, b.scenes.length)} 個岔路口）` : '進入記憶', fn: () => enterBook(b.id) };
     show(`
       <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
-      ${cardHTMLs({ art: true, cls: 'k-book',
+      ${cardHTMLs({ art: true, cls: 'k-book', who: PO() && PO().who('book:' + b.id),
         text: `<span class="kicker">第 ${i + 1} 部 · ${E.name}</span><p class="narr">${esc(b.intro)}</p>`,
         body: `<div class="c-place">${esc(b.en)}</div><h2>${esc(b.title)}</h2>
           <div class="c-meta"><span>${esc(b.author)}</span><span>${b.pub}${b.fh ? ' · 原著' : ''}</span><span>${esc(b.when)}</span><span>${b.scenes.length} 個岔路口</span>${wars.length ? `<span>⚔ ${wars.map(esc).join('、')}</span>` : ''}</div>` })}`, b.era, '#card');
@@ -445,15 +446,20 @@
   /* ---------------- 王朝式滑卡 ---------------- */
   // 目前卡片的左右動作：{ l:{t, fn, dis, why}, r:{...}, x:[{t, fn, dis, why}] }
   let ACTS = null, kbDir = 0;
+  const PO = () => window.Portraits;
+  function meet(id) { if (id && PO() && PO().CHARS[id] && !S.met[id]) { S.met[id] = Date.now(); save(); } }
+  const porImg = (id, cls) => (id && PO() && PO().CHARS[id] ? `<img class="${cls}" src="${PO().url(id)}" alt="${esc(PO().CHARS[id].n)}的立繪">` : '');
+  const whoTag = id => { const C = id && PO() && PO().CHARS[id]; return C ? `<div class="c-who"><b>${esc(C.n)}</b><span>${esc(C.r)}</span></div>` : ''; };
   function cardHTMLs(o) {
+    if (o.who) meet(o.who);
     // o: { art: bool, body: html, text: html, left/right labels via ACTS, help }
     return `<section class="reign" id="reign">
       ${metersHTML()}
       <div class="r-text" id="rText" aria-live="polite">${o.text || ''}</div>
-      <div class="deck"><div class="card3 ${o.cls || ''}" id="card" tabindex="0" role="group" aria-roledescription="滑動卡片" aria-describedby="rText">
-        ${o.art ? '<div class="c-art"><canvas id="stage" width="192" height="80" role="img" aria-label="像素演出畫面"></canvas></div>' : (o.glyph || '')}
+      <div class="deck"><div class="card3 ${o.cls || ''}" id="card" data-who="${o.who || ''}" tabindex="0" role="group" aria-roledescription="滑動卡片" aria-describedby="rText">
+        ${o.art ? `<div class="c-art"><canvas id="stage" width="192" height="80" role="img" aria-label="像素演出畫面"></canvas>${porImg(o.who, 'c-por')}</div>` : (o.who ? `<div class="c-stand"${o.pc ? ` style="--pc:${o.pc}"` : ''}>${porImg(o.who, 'c-por2')}${o.stand || ''}</div>` : (o.glyph || ''))}
         <div class="c-tag c-l" aria-hidden="true"><span id="tagL"></span></div><div class="c-tag c-r" aria-hidden="true"><span id="tagR"></span></div>
-        <div class="c-body" id="cBody">${o.body || ''}</div>
+        <div class="c-body" id="cBody">${whoTag(o.who)}${o.body || ''}</div>
       </div></div>
       <div class="swipes" id="swipes"></div>
       <div class="r-gains" id="rGains"></div>
@@ -552,7 +558,15 @@
       const body = $('#cBody', app), txt = $('#rText', app), gb = $('#rGains', app), card = $('#card', app);
       if (!card) return;
       card.className = 'card3 ' + (o.cls || '');
-      if (body) body.innerHTML = o.body || '';
+      const curWho = card.dataset.who || null;
+      const nw = o.who !== undefined ? o.who : curWho;
+      if (o.who !== undefined) {
+        card.dataset.who = o.who || ''; meet(o.who);
+        const pi = $('.c-por, .c-por2', card);
+        if (pi && o.who && PO()) { pi.src = PO().url(o.who); pi.alt = PO().CHARS[o.who].n + '的立繪'; }
+      }
+      const pi2 = $('.c-por', card); if (pi2) pi2.classList.toggle('gone', !!o.porOut);
+      if (body) body.innerHTML = (o.who !== undefined && !o.porOut ? whoTag(nw) : '') + (o.body || '');
       if (txt) txt.innerHTML = o.text || '';
       if (gb) gb.innerHTML = o.gains || '';
       setActs(o.acts); cardIn();
@@ -597,7 +611,7 @@
         <div class="dots" aria-label="第 ${si + 1} / ${b.scenes.length} 個岔路口">${dots}</div>
       </div>
       <div class="r-hud">${hudHTML()}<button class="btn small hint-btn" data-act="hint" ${h.dis ? 'disabled' : ''}>${h.t}</button></div>
-      ${cardHTMLs({ art: true, text: `<p class="narr">${esc(sc.text)}</p><p class="q">${esc(sc.q)}</p>`,
+      ${cardHTMLs({ art: true, who: PO() && PO().who(b.id + ':' + si), text: `<p class="narr">${esc(sc.text)}</p><p class="q">${esc(sc.q)}</p>`,
         body: `<div class="c-place">${esc(sc.place || '')}</div><h2 tabindex="-1">${esc(sc.title)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, b.era, '#card');
     const spec = (SCN()[b.id] || [])[si];
     mountStage(spec, b.id + ':' + si, { play: false });
@@ -658,7 +672,7 @@
       const D = x.D || J.DEATHS[key];
       if (!x.resume) { r.streak = 0; save(); unlock('first_death'); sfx.bad(); if (MU()) MU().sfx('glitch'); }
       const cost = alive('jessica') ? 1 : 2;
-      cardOutcome({ cls: 'k-death', body: `<div class="c-res death"><div class="c-place">死亡</div><h2>☠ ${esc(D.n)}</h2><div class="c-hint">左滑接受死亡 · 右滑回溯</div></div>`,
+      cardOutcome({ porOut: true, cls: 'k-death', body: `<div class="c-res death"><div class="c-place">死亡</div><h2>☠ ${esc(D.n)}</h2><div class="c-hint">左滑接受死亡 · 右滑回溯</div></div>`,
         text: `<div class="res vision"><div class="tag">致命的幻象</div><p>${esc(o.r)}</p></div><div class="res death"><div class="tag">☠ 死亡 · ${esc(D.n)}</div><p>${esc(D.d)}</p><p class="dd">另一記憶仍在你身後。你可以倒轉這段記憶重新選擇——或者，接受這個結局。${r.spice > cost || r.items.water > 0 ? '' : '剩下的香料已不足以回溯。'}</p></div>`,
         acts: deathActs(D) });
       return;
@@ -700,7 +714,7 @@
     const last = si === b.scenes.length - 1;
     const label = r.over ? overLabel() : c.battle ? `⚔ 戰役：${J.BATTLES[c.battle].name}` : last ? '收錄這段記憶' : '繼續';
     const go = { t: label, fn: nextScene };
-    cardOutcome({ cls: right ? 'k-gold' : 'k-vision',
+    cardOutcome({ porOut: true, cls: right ? 'k-gold' : 'k-vision',
       body: tagBody(right ? 'gold' : 'vision', right ? '金色通道' : kind === 'saved' ? '死裡逃生' : '分歧幻象', '左右滑動 · ' + label),
       text: html, gains: blocks(gains), acts: { l: go, r: go } });
   }
@@ -801,6 +815,7 @@
       <section class="event">
         <span class="kicker">${kicker}${nextB ? ' · 前往《' + esc(nextB.title) + '》的路上' : ''}</span>
         <h1>${esc(title)}</h1>
+        ${kicker === '走私者商隊' ? `<div class="shop-who">${porImg('smuggler', 'shop-por')}${whoTag('smuggler')}</div>` : ''}
         <div class="prose"><p>${esc(text)}</p></div>`;
   }
   function renderEvent() {
@@ -815,7 +830,7 @@
     };
     show(`
       <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
-      ${cardHTMLs({ art: true, cls: 'k-event',
+      ${cardHTMLs({ art: true, cls: 'k-event', who: PO() && PO().who('ev:' + E.id),
         text: `<span class="kicker">旅途事件 · 前往《${esc(next.title)}》的路上</span><p class="narr">${esc(E.d)}</p>`,
         body: `<div class="c-place">旅途事件</div><h2>${esc(E.n)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, next.era, '#card');
     mountStage(E.st, 'event:' + E.id, { play: false });
@@ -885,6 +900,7 @@
       return `<div class="good ${sold ? 'sold' : ''}"><b>${g.i} ${esc(g.n)}</b><p>${esc(g.d)}</p>
         <button class="btn small ${sold || owned || poor ? '' : 'primary'}" data-act="buy" data-k="${k}" ${sold || owned || poor ? 'disabled' : ''}>${sold ? '已買下' : owned ? '已擁有' : `${g.p} 香料`}</button></div>`;
     }).join('');
+    meet('smuggler');
     show(eventHead('走私者商隊', EV.SHOP.n, EV.SHOP.d, next) + `
         <p class="shopnote">你有 <b>${r.spice}</b> 份香料。購買後至少要留下 1 份。</p>
         <div class="goods">${cards}</div>
@@ -950,7 +966,7 @@
     const comp = Object.keys(r.party).map(id => {
       const p = r.party[id], c = J.COMPANIONS[id];
       const lv = lvOf(p), nx = nextXP(p);
-      return `<li class="comp ${p.alive ? '' : 'dead'}" style="--pc:${c.c}"><b>${esc(c.n)}${p.ghola ? '（死靈）' : ''} <em class="lv">Lv${lv}</em></b><small>${esc(c.role)} · ${p.alive ? '同行中' : '已陣亡'} · 經驗 ${p.xp || 0}${nx != null ? '/' + nx : '（滿級）'}</small>
+      return `<li class="comp ${p.alive ? '' : 'dead'}" style="--pc:${c.c}">${porImg(id, 'bag-por')}<b>${esc(c.n)}${p.ghola ? '（死靈）' : ''} <em class="lv">Lv${lv}</em></b><small>${esc(c.role)} · ${p.alive ? '同行中' : '已陣亡'} · 經驗 ${p.xp || 0}${nx != null ? '/' + nx : '（滿級）'}</small>
         ${nx != null && p.alive ? `<i class="xpbar"><i style="width:${Math.min(100, ((p.xp || 0) - EV.LEVELS[lv - 1]) / (nx - EV.LEVELS[lv - 1]) * 100).toFixed(0)}%"></i></i>` : ''}
         <p>戰役中：${esc(JC.HEROIC[id] ? JC.HEROIC[id].t : '')}（等級越高越容易成功）${c.pas ? '<br>旅程中：' + esc(c.pas) : ''}</p>${p.alive ? '' : `<p class="dd">${esc(p.died || '')}</p>`}</li>`;
     }).join('') || '<li class="empty">還沒有同伴。沿著真實的歷史走，或在戰場上救出他們。</li>';
@@ -1016,7 +1032,7 @@
       show(`
         <div class="chap-bar"><span class="glyph-x">⚔</span><div class="ct"><b>${esc(B.name)}</b>${esc(B.en)}</div>${battleHead(bt)}</div>
         <div class="r-hud">${hudHTML()}</div>
-        ${cardHTMLs({ art: true, cls: 'k-battle',
+        ${cardHTMLs({ art: true, cls: 'k-battle', who: card.k === 'h' ? card.who : PO() && PO().who('bt:' + bt.id),
           text: `${bt.i === 0 ? `<p class="narr bt-brief">${esc(B.brief)}</p>` : ''}<p class="narr">${esc(card.k === 'h' ? head.d : head.d)}</p>`,
           body: `<div class="c-place">戰況 ${bt.i + 1} / ${bt.deck.length}</div><h2>${esc(title)}</h2><div class="c-hint">← 滑動選擇戰術 →</div>` })}`, R ? R.b.era : 'muaddib', '#card');
       const spec = R ? (SCN()[R.b.id] || [])[Math.max(0, r.cur.si - 1)] : null;
@@ -1025,7 +1041,7 @@
       setActs({ l: mk(o.l, 'l'), r: mk(o.r, 'r'), x: o.x.map((s, i) => mk(s, 'x' + i)) }); bindSwipe();
       return;
     }
-    cardOutcome({ cls: 'k-battle', body: `<div class="c-place">戰況 ${bt.i + 1} / ${bt.deck.length}</div><h2>${esc(title)}</h2><div class="c-hint">← 滑動選擇戰術 →</div>`,
+    cardOutcome({ who: card.k === 'h' ? card.who : PO() && PO().who('bt:' + bt.id), cls: 'k-battle', body: `<div class="c-place">戰況 ${bt.i + 1} / ${bt.deck.length}</div><h2>${esc(title)}</h2><div class="c-hint">← 滑動選擇戰術 →</div>`,
       text: `<p class="narr">${esc(head.d)}</p>`, acts: { l: mk(o.l, 'l'), r: mk(o.r, 'r'), x: o.x.map((s, i) => mk(s, 'x' + i)) } });
     const ph = $('.bt-pips', app); if (ph) ph.outerHTML = battleHead(bt);
   }
@@ -1113,9 +1129,9 @@
     show(`
       <div class="chap-bar"><button class="btn ghost small" data-act="leave" aria-label="離開這段記憶（進度會保留）">✕</button>${glyph(R.b.era)}<div class="ct"><b>${esc(R.b.title)}</b>同伴的時刻</div></div>
       <div class="r-hud">${hudHTML()}</div>
-      ${cardHTMLs({ cls: 'k-comp', glyph: `<div class="c-portrait" style="--pc:${C.c}"><span>${esc(C.n.split('·')[0].slice(0, 1))}</span><small>Lv${lvOf(r.party[it.who])}</small></div>`,
+      ${cardHTMLs({ cls: 'k-comp', who: it.who, pc: C.c, stand: `<small>Lv${lvOf(r.party[it.who])}</small>`,
         text: `<span class="kicker">同伴的時刻 · ${esc(C.n)}</span><p class="narr">${esc(X.d)}</p>`,
-        body: `<div class="c-place">${esc(C.role)}</div><h2>${esc(X.n)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, R.b.era, '#card');
+        body: `<h2>${esc(X.n)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, R.b.era, '#card');
     setActs({ l: mk(X.l, 'l'), r: mk(X.r, 'r') }); bindSwipe();
   }
   function interChoose(d) {
@@ -1243,6 +1259,47 @@
     theme('chronicle');
   }
 
+  /* ---------------- 人物卡冊 ---------------- */
+  const PEOPLE_GROUPS = [
+    ['思考機器之戰', ['serena', 'xavier', 'vorian', 'erasmus', 'omnius', 'robot', 'soldier', 'norma', 'ishmael', 'iblis']],
+    ['姊妹會與學院', ['raquella', 'gilbertus', 'valya', 'josef', 'emperor', 'navigator']],
+    ['亞崔迪家族', ['leto', 'jessica', 'paul', 'duncan', 'gurney', 'thufir', 'rhombur', 'yueh', 'pardot', 'kynes']],
+    ['沙丘', ['shaddam', 'irulan', 'mohiam', 'baron', 'stilgar', 'chani', 'jamis', 'fedaykin', 'fremen', 'elder']],
+    ['救世主之後', ['alia', 'scytale', 'bronso', 'leto2', 'ghanima', 'siona', 'hwi']],
+    ['大離散歸來', ['sheeana', 'teg', 'odrade', 'murbella', 'matre', 'paolo', 'tleilaxu', 'facedancer']],
+    ['旅途中的人', ['smuggler', 'traveler', 'noble', 'ixian', 'deserter', 'swordmaster', 'sister', 'ancestor']]
+  ];
+  function renderPeople() {
+    const P = PO(); if (!P) return renderTitle();
+    const ids = Object.keys(P.CHARS), got = ids.filter(k => S.met[k]).length;
+    const listed = new Set(PEOPLE_GROUPS.flatMap(g => g[1]));
+    const groups = PEOPLE_GROUPS.map(g => [g[0], g[1].filter(id => P.CHARS[id])]);
+    const extra = ids.filter(id => !listed.has(id)); if (extra.length) groups[groups.length - 1][1].push(...extra);
+    const card = id => {
+      const C = P.CHARS[id], m = !!S.met[id];
+      return `<button class="pcard ${m ? '' : 'locked'}" ${m ? `data-act="person" data-id="${id}"` : 'disabled'} aria-label="${m ? esc(C.n) + '，' + esc(C.r) : '尚未遇見的人物'}">
+        <span class="pc-art"><img src="${P.url(id, !m)}" alt=""></span><span class="pc-body"><b>${m ? esc(C.n) : '？？？'}</b><small>${m ? esc(C.r) : '尚未遇見'}</small></span></button>`;
+    };
+    show(`
+      <div class="topbar"><button class="btn ghost" data-act="back">← 返回</button>${hudHTML()}</div>
+      <header class="chron-head"><span class="kicker">人物卡冊 · Dramatis Personae</span><h1>你在記憶裡遇見的人</h1>
+        <div class="progress" aria-hidden="true"><i style="width:${(got / ids.length * 100).toFixed(1)}%"></i></div>
+        <div class="prog-label">已遇見 ${got} / ${ids.length} 位人物 · 卡片上出現過的人都會收進這裡，點一下看人物卡</div></header>
+      ${groups.map(([t, l]) => `<section class="pgroup"><h3>${esc(t)}<small>${l.filter(id => S.met[id]).length} / ${l.length}</small></h3><div class="pcards">${l.map(card).join('')}</div></section>`).join('')}
+      <div style="height:40px"></div>`, 'muaddib');
+    theme('chronicle');
+  }
+  function openPerson(id) {
+    const P = PO(), C = P && P.CHARS[id]; if (!C || !S.met[id]) return;
+    const comp = J.COMPANIONS[id];
+    openOverlay(`<div class="pc-big"><div class="pc-big-art"${comp ? ` style="--pc:${comp.c}"` : ''}><img src="${P.url(id)}" alt="${esc(C.n)}的立繪"></div>
+      <div class="kicker">${esc(C.r)}${comp ? ' · 可招募的同伴' : ''}</div><h3 id="gTitle">${esc(C.n)}</h3><div class="en">${esc(C.e)}</div>
+      <p class="g-desc">${esc(C.d)}</p>${comp && JC.HEROIC[id] ? `<p class="g-desc small">戰役中：${esc(JC.HEROIC[id].t)}${comp.pas ? '<br>旅程中：' + esc(comp.pas) : ''}</p>` : ''}
+      <div class="g-actions"><button class="btn primary" data-g="close">收起卡片</button></div></div>`, 'person');
+    G = { onAction: a => { if (a === 'close') closeOverlay(); }, onKey: (e, t) => { if (t === 'down' && e.key === 'Escape') { closeOverlay(); return true; } return false; } };
+    setTimeout(() => { const b = ov.querySelector('[data-g="close"]'); if (b) b.focus(); }, 30);
+  }
+
   /* ---------------- 圖鑑 ---------------- */
   let codexEra = 'all';
   function renderCodex() {
@@ -1279,6 +1336,7 @@
         <p><b>人手與道具。</b>照著真實的歷史走，鄧肯、哈瓦特、史帝加、荃妮等人會加入你的隊伍，各有旅程中的被動效果與戰場技能；有些人會在歷史注定的時刻離開，也可能在戰場上陣亡。打開「行囊」可以查看他們與身上的道具。</p>
         <p><b>戰役卡牌。</b>六個章節會展開戰役：每場是一疊戰況卡，每張左右兩個戰術，都標明成功率。同行的夥伴會插進「請戰卡」——交給他們成功率高，但失敗可能陣亡（護盾腰帶能擋一次）；家族原子彈與重擊器是必定成功的特殊選項，晶牙匕首提高夥伴的成功率，傭兵提高所有戰術的成功率。依贏下幾張戰況得到 0–3 星，每顆星換 1 香料，三星還有戰利品。</p>
         <p><b>同伴的劇情。</b>每部小說中途，可能依你隊伍裡的人觸發他們的個人劇情卡——鄧肯的劍術課、葛尼的巴利斯琴、哈瓦特的徹夜推算、荃妮藏在岩縫裡的水池……隊伍不同，遇到的劇情就不同。</p>
+        <p><b>人物卡冊。</b>每張卡片都由一位人物登場——岔路口的當事人、旅途上的陌生人、戰場上的指揮官與請戰的夥伴。遇過的人會收進標題畫面的「人物卡冊」，點開能看他們的立繪與故事；還沒遇到的人只會留下剪影。</p>
         <p><b>金色連擊與預知。</b>連續選對會累積連擊，每 3 連擊得到一次「預知」，可以免費排除一個錯誤選項；選錯或死亡會讓連擊歸零。</p>
         <p><b>旅途事件與商隊。</b>每收錄一部小說，前往下一部的路上可能遇到隨機事件：沙暴、香料噴發、面舞者的禮物、公會領航員……每個選項都標明代價與成功率，有些會把歷史推向某種偏移。走私者商隊會定期出現，可以花香料買道具、雇傭兵、請人指導同伴——但香料也是你的命。</p>
         <p><b>同伴成長。</b>同伴從戰役、事件與個人劇情中累積經驗，最高 5 級；等級越高，請戰時越容易成功。</p>
@@ -1588,6 +1646,8 @@
     prologue: renderPrologue,
     endings: renderEndings,
     codex: renderCodex,
+    people: renderPeople,
+    person: d => openPerson(d.id),
     back: () => (S.run ? renderMap() : renderTitle()),
     'codex-era': d => { codexEra = d.v; renderCodex(); },
     about: renderAbout,
