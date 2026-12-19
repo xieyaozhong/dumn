@@ -207,6 +207,42 @@
     }
   };
 
+
+  /* ---------- 四大勢力量表（王朝式）：e 帝國、s 姊妹會、p 人民、g 公會；任何一項歸零或滿格就會死 ---------- */
+  const METERS = {
+    e: { n: '帝國', d: '皇座、大家族與帝國秩序', c: '#e8b04c' },
+    s: { n: '姊妹會', d: '聖母們的計畫與血脈', c: '#b9a3ea' },
+    p: { n: '人民', d: '弗瑞曼人與群眾的信任', c: '#e0915a' },
+    g: { n: '公會', d: '香料、航運與錢', c: '#6fc4d8' }
+  };
+  // 每個岔路口：[選對的影響, 選錯的影響]
+  const MFX = {
+    'butlerian-jihad:0': ['e+8 p+5 g-5', 'e-10 p-10'], 'butlerian-jihad:1': ['p+8 e-5', 'e+5 p-10'], 'butlerian-jihad:2': ['e+10 p-10', 'p-5 g-5'],
+    'machine-crusade:0': ['g+12 e+5 p-5', 'g-10'], 'machine-crusade:1': ['p+6 e-4', 'p-10 g+5'], 'machine-crusade:2': ['e+8 p-8', 'e+8'],
+    'battle-of-corrin:0': ['s+8', 's-10'], 'battle-of-corrin:1': ['p+8 e-6', 'e+8 p-12'], 'battle-of-corrin:2': ['e-5 g+5', 'p+5'],
+    'sisterhood:0': ['s-8 e+8', 's+8 e-8'], 'sisterhood:1': ['s+5', 's+5'],
+    'mentats:0': ['p-5 e+5', 'p+10 e-10'], 'mentats:1': ['g-8 e-5 p+4', 'g+8 e+5'], 'mentats:2': ['s+8 p-5', 's-5'],
+    'navigators:0': ['g+10 e+5', 'g-10 e-12'], 'navigators:1': ['e+5 g-5', 'g+5 p-8'],
+    'house-atreides:0': ['e-5 p+5', 'p+5 e-5'], 'house-atreides:1': ['e+10 g-5', 'e-8'], 'house-atreides:2': ['p+6 e-6 g-3', 'e+8 p-5'],
+    'house-harkonnen:0': ['e+5', 'e-5'], 'house-harkonnen:1': ['g+5 p+5', 'p-5'],
+    'house-corrino:0': ['e-10 g+8', 'e+5 g-5'], 'house-corrino:1': ['s-10 e+3', 's+10'], 'house-corrino:2': ['e-10 g+8', 'e+5 g-5'],
+    'princess:0': ['p+6 e-6', 'p-8 e+5'], 'princess:1': ['p+4 e-4 s+2', 'e+10 p-12'],
+    'duke-of-caladan:0': ['e+10 p-5', 'e-10 p+5'], 'duke-of-caladan:1': ['p+5 g-6', 'g+5 p-5'], 'duke-of-caladan:2': ['e+8 p-5', 'e-10 p+5'],
+    'lady-of-caladan:0': ['s-10 p+5', 's+12'], 'lady-of-caladan:1': ['e+8 g+5', 'e+5 p-8'],
+    'heir-of-caladan:0': ['p+5 e-4', 'e+5 p-5'], 'heir-of-caladan:1': ['g-10 e+5', 'g+8 e-5'],
+    'dune:0': ['s+10', 's-10'], 'dune:1': ['e-8 g-3', 'e+10 p-8'], 'dune:2': ['p+6 s+4', 'p-10'], 'dune:3': ['p+4 g-4', 'p-8'],
+    'dune:4': ['s-10 p+3', 's+10'], 'dune:5': ['e-12 g-8 p+5', 'e+8 p-10'],
+    'paul-of-dune:0': ['e+8 p-5', 'e-8'], 'paul-of-dune:1': ['p+6 s-5', 'p-8 e-5'],
+    'dune-messiah:0': ['g+5 s-5', 'g-5 e+5'], 'dune-messiah:1': ['e+6 p-4', 'e-10 p+5'], 'dune-messiah:2': ['s+5 p-5', 'g+8 s-8'],
+    'winds-of-dune:0': ['e+8 p+5', 'e-10'], 'winds-of-dune:1': ['g+5 e-5', 'e+5 s+5'],
+    'children-of-dune:0': ['p+3 e-6', 'e+5 s-5'], 'children-of-dune:1': ['e+12 s-8 p-8', 'e-12 p+5'], 'children-of-dune:2': ['p+5 s+5', 'e+8 p-10'],
+    'god-emperor:0': ['p+5 e-5', 'e+10 p-10'], 'god-emperor:1': ['g+8 e-5', 'g-8'], 'god-emperor:2': ['e-12 p+6 g+5', 'e+10 p-10'],
+    'heretics:0': ['s+5 p+3', 'p-5 s-5'], 'heretics:1': ['e-5 s+5', 'e+5 s-10'], 'heretics:2': ['s+5 p-8', 'p+8 s-5'],
+    'chapterhouse:0': ['s+10', 's-5 e+5'], 'chapterhouse:1': ['e+10 s+5', 'e-10'], 'chapterhouse:2': ['s-10 g+5', 's+8'],
+    'hunters:0': ['s+5 g-5', 's-5'], 'hunters:1': ['s+6 e-5', 's-5'], 'hunters:2': ['e+5 g+3', 'g-5'],
+    'sandworms:0': ['p+5', 'g+8 p-5'], 'sandworms:1': ['e-5 p+6 g+5', 'e+10 p-10']
+  };
+
   /* ---------- 結局 ---------- */
   const ENDINGS = {
     // 路線結局
@@ -253,10 +289,22 @@
         '另一記憶的大門在你身後一扇一扇關上。祖先的聲音越來越遠，你體內的毒液卻越來越近——沒有香料，你無法再轉化它。',
         '生命之水贏了。它總是會贏，除非你走得夠遠。'] }
   };
+  // 勢力崩潰結局
+  const MEND = {
+    'meter-e-lo': ['無主之地', 'The Fallen Throne', '帝國崩潰了。大家族在廢墟裡互相吞食，沒有人記得你曾試著守住什麼。'],
+    'meter-e-hi': ['帝座的囚徒', 'Prisoner of the Throne', '你成了帝國最忠誠的齒輪，忠誠到再也沒有自己。某天早上，宮廷宣布你「因病退隱」——從此沒有人再見過你。'],
+    'meter-s-lo': ['被修剪的枝椏', 'A Pruned Bloodline', '姊妹會判定你的血脈是一個錯誤。沒有刺殺，也沒有審判——只是某一代之後，你的名字從所有族譜上消失了。'],
+    'meter-s-hi': ['黑袍下的傀儡', 'The Sisterhood’s Puppet', '你對姊妹會言聽計從，直到她們不再需要你。你的每一個決定，早就寫在某位聖母的筆記裡。'],
+    'meter-p-lo': ['水歸部族', 'Water to the Tribe', '人民不再相信你。某個沒有月亮的夜晚，弗瑞曼人帶走了你，把你的水還給了部族。'],
+    'meter-p-hi': ['以你之名的聖戰', 'A Jihad in Your Name', '人民愛你愛得發狂。聖戰以你之名燒過六百億條生命，而你只能看著，再也無法讓它停下。'],
+    'meter-g-lo': ['斷航', 'The Silent Lanes', '公會切斷了所有航線。沒有船來，也沒有船走——你的世界成了一座漂浮在黑暗中的孤島。'],
+    'meter-g-hi': ['被買下的人', 'Bought and Sold', '公會給了你一切，也拿走了一切。你終於發現，自己只是領航員香料槽裡的一筆帳。']
+  };
+  Object.keys(MEND).forEach(k => { const m = MEND[k]; ENDINGS[k] = { kind: 'meter', n: m[0], e: m[1], theme: 'requiem', stage: '_death', meter: k.split('-')[1], hi: k.slice(-2) === 'hi', p: [m[2]] }; });
   Object.keys(DEATHS).forEach(k => {
     const d = DEATHS[k];
     ENDINGS['death-' + d.id] = { kind: 'death', n: d.n, e: 'Death', theme: 'requiem', stage: '_death', at: k, p: [d.d] };
   });
 
-  window.JOURNEY = { COMPANIONS, ITEMS, ROUTES, DEATHS, TAGS, DIVERGE, REWARDS, FATE, BATTLES, ENDINGS };
+  window.JOURNEY = { COMPANIONS, ITEMS, ROUTES, DEATHS, TAGS, DIVERGE, REWARDS, FATE, BATTLES, ENDINGS, METERS, MFX };
 })();
