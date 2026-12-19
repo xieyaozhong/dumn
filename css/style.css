@@ -582,3 +582,8 @@ body.ov-open { overflow: hidden; }
 .ach small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .rb b .lv { font-size: 9.5px; padding: 0 3px; }
 .topbar > .btn { white-space: nowrap; flex-shrink: 0; }
+
+/* 防止連點兩下時畫面被放大（保留雙指縮放） */
+html, body, .overlay, .ov-card, .rts, .rts-bar, .rg { touch-action: manipulation; }
+button, [data-act], [data-r], [data-g], .opt, .node, .chip, .dep, .good { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.btn, .opt, .node, .chip, .dep, .rb, .bag-btn, .snd-btn, .stage-hud, .rts-top { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

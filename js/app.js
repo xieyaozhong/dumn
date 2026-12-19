@@ -60,7 +60,10 @@
     const a = (ERAS[era] && ERAS[era].accent) || '#f2bd52';
     document.documentElement.style.setProperty('--accent', a);
   }
+  let shownAt = 0; // 換畫面的時間：剛換畫面時的第二下點擊不算數，避免連點兩下一次跳過兩個畫面
+  const tooSoon = () => performance.now() - shownAt < 320;
   function show(html, era, focusSel) {
+    shownAt = performance.now();
     if (window.PixelStage) PixelStage.stop();
     clearTimeout(replayT);
     app.classList.remove('in');
@@ -1065,6 +1068,7 @@
   /* ---------------- 試煉小遊戲 ---------------- */
   let G = null; // 目前的小遊戲 {onAction, onKey, cleanup}
   function openOverlay(html, cls) {
+    shownAt = performance.now();
     ov.innerHTML = `<div class="ov-card ${cls || ''}" role="dialog" aria-modal="true" aria-labelledby="gTitle">${html}</div>`;
     ov.scrollTop = 0;
     ov.hidden = false; document.body.classList.add('ov-open');
@@ -1081,7 +1085,7 @@
       ({ gom: gameGom, shield: gameShield, worm: gameWorm }[kind] || (() => done({ ok: true })))(done);
     });
   }
-  ov.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b && G) G.onAction(b.dataset.g); });
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b && G && !tooSoon()) G.onAction(b.dataset.g); });
 
   function gameGom(done) {
     const DUR = 8000, C = 2 * Math.PI * 70;
@@ -1327,8 +1331,8 @@
 
   /* ---------------- 事件 ---------------- */
   function arm(el, label) {
-    if (el.dataset.armed) return true;
-    el.dataset.armed = '1'; const t = el.textContent; el.textContent = label;
+    if (el.dataset.armed) return performance.now() - (+el.dataset.armed) > 450; // 太快的第二下不算確認
+    el.dataset.armed = String(performance.now()); const t = el.textContent; el.textContent = label;
     setTimeout(() => { if (el.isConnected && el.dataset.armed) { delete el.dataset.armed; el.textContent = t; } }, 3200);
     return false;
   }
@@ -1373,6 +1377,7 @@
   app.addEventListener('click', e => {
     const t = e.target.closest('[data-act]');
     if (!t || !app.contains(t) || t.disabled) return;
+    if (tooSoon()) return;
     const fn = ACT[t.dataset.act];
     if (fn) fn(t.dataset, t);
   });
@@ -1444,6 +1449,20 @@
 
   /* ---------------- 啟動 ---------------- */
   if (!BOOKS.length) { app.innerHTML = '<p>劇情資料載入失敗，請重新整理頁面。</p>'; app.classList.add('in'); return; }
+  // 手機上連點兩下不放大：同一個控制項 350ms 內的第二下，攔下瀏覽器的放大手勢，改由程式送出點擊
+  let tapT = 0, tapEl = null;
+  document.addEventListener('touchend', e => {
+    if (e.touches && e.touches.length) return;
+    const el = e.target.closest && e.target.closest('button, [data-act], [data-r], [data-g], .opt, .node, .rts-view, .stage, .gom-box');
+    const now = e.timeStamp || Date.now();
+    if (el && el === tapEl && now - tapT < 350) {
+      if (e.cancelable) e.preventDefault();
+      if (el.tagName === 'BUTTON' && !el.disabled) el.click();
+      tapT = 0; tapEl = null; return;
+    }
+    tapT = now; tapEl = el;
+  }, { passive: false });
+  document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('button, .rts, .stage, .opt, .node')) e.preventDefault(); });
   initSound();
   // PWA：離線快取與安裝
   if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
