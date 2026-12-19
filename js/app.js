@@ -246,7 +246,7 @@
           <span class="kicker">A Dune Chronicle Game</span>
           <h2>沙丘全編年 · 互動冒險</h2>
           <span class="en">Twenty-three novels. Fifteen thousand years. One path.</span>
-          <p>走過全部 ${BOOKS.length} 部《沙丘》小說的劇情。在每一個歷史岔路口選出真正發生過的路——香料就是你的生命，走錯會流失，某些錯誤會直接讓你死去。途中招募同伴、收集道具，並在六場即時戰略戰役中奪取香料。</p>
+          <p>走過全部 ${BOOKS.length} 部《沙丘》小說的劇情。像《王朝》一樣左滑右滑，在每一個歷史岔路口選出真正發生過的路——香料就是你的生命，走錯會流失，某些錯誤會直接讓你死去。途中招募同伴、收集道具，並在六場即時戰略戰役中奪取香料。</p>
           <div class="title-menu">
             ${r ? `<button class="btn primary" data-act="continue">繼續旅程 · ${esc(rt.name)}（${Math.min(r.pos + 1, L.length)}/${L.length} · 香料 ${Math.max(0, r.spice)}）</button>
               <button class="btn" data-act="routes">開始新的旅程</button>`
@@ -371,31 +371,133 @@
     }
     const E = ERAS[b.era], inside = r.cur && r.cur.id === b.id;
     const wars = bookBattles(b).map(k => J.BATTLES[k].name);
+    const go = { t: inside ? `繼續這段記憶（第 ${Math.min(r.cur.si + 1, b.scenes.length)} 個岔路口）` : '進入記憶', fn: () => enterBook(b.id) };
     show(`
       <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
-      ${stageBlock(false, b.title)}
-      <section class="book-hero">
-        ${glyph(b.era)}
-        <span class="kicker">第 ${i + 1} 部 · ${E.name}</span>
-        <h1>${esc(b.title)}</h1>
-        <span class="en">${esc(b.en)}</span>
-        <div class="meta">
-          <div><small>作者</small><span>${esc(b.author)}</span></div>
-          <div><small>出版</small><span>${b.pub} 年${b.fh ? ' · 原著' : ''}</span></div>
-          <div><small>故事時間</small><span>${esc(b.when)}</span></div>
-          <div><small>記憶片段</small><span>${b.scenes.length} 個岔路口</span></div>
-          ${wars.length ? `<div><small>戰役</small><span>⚔ ${wars.map(esc).join('、')}</span></div>` : ''}
-        </div>
-        <div class="prose"><p>${esc(b.intro)}</p></div>
-        <div class="row" style="margin-top:26px">
-          <button class="btn primary" data-act="enter" data-id="${b.id}">${inside ? `繼續這段記憶（第 ${Math.min(r.cur.si + 1, b.scenes.length)} 個岔路口）` : '進入記憶'} →</button>
-        </div>
-      </section>`, b.era, '.btn.primary');
+      ${cardHTMLs({ art: true, cls: 'k-book',
+        text: `<span class="kicker">第 ${i + 1} 部 · ${E.name}</span><p class="narr">${esc(b.intro)}</p>`,
+        body: `<div class="c-place">${esc(b.en)}</div><h2>${esc(b.title)}</h2>
+          <div class="c-meta"><span>${esc(b.author)}</span><span>${b.pub}${b.fh ? ' · 原著' : ''}</span><span>${esc(b.when)}</span><span>${b.scenes.length} 個岔路口</span>${wars.length ? `<span>⚔ ${wars.map(esc).join('、')}</span>` : ''}</div>` })}`, b.era, '#card');
     mountStage((SCN()[b.id] || [])[0], 'book:' + b.id, { play: false });
     theme(b.era);
+    setActs({ l: go, r: go }); bindSwipe();
   }
 
-  /* ---------------- 場景 ---------------- */
+  /* ---------------- 王朝式滑卡 ---------------- */
+  // 目前卡片的左右動作：{ l:{t, fn, dis, why}, r:{...}, x:[{t, fn, dis, why}] }
+  let ACTS = null, kbDir = 0;
+  function cardHTMLs(o) {
+    // o: { art: bool, body: html, text: html, left/right labels via ACTS, help }
+    return `<section class="reign" id="reign">
+      <div class="r-text" id="rText" aria-live="polite">${o.text || ''}</div>
+      <div class="deck"><div class="card3 ${o.cls || ''}" id="card" tabindex="0" role="group" aria-roledescription="滑動卡片" aria-describedby="rText">
+        ${o.art ? '<div class="c-art"><canvas id="stage" width="192" height="80" role="img" aria-label="像素演出畫面"></canvas></div>' : (o.glyph || '')}
+        <div class="c-tag c-l" aria-hidden="true"><span id="tagL"></span></div><div class="c-tag c-r" aria-hidden="true"><span id="tagR"></span></div>
+        <div class="c-body" id="cBody">${o.body || ''}</div>
+      </div></div>
+      <div class="swipes" id="swipes"></div>
+      <div class="r-gains" id="rGains"></div>
+      <p class="r-help"><span class="kbd">把卡片往左或往右拖，或按 ← → 方向鍵（再按一次確認）</span><span class="touch">把卡片往左或往右滑</span></p>
+      ${o.after || ''}
+    </section>`;
+  }
+  function setActs(a) {
+    ACTS = a; kbDir = 0;
+    const box = $('#swipes', app); if (!box) return;
+    const btn = (d, s) => s ? `<button class="swb swb-${d} ${s.dis ? 'dim' : ''}" data-act="sw" data-d="${d}" ${s.dis ? 'aria-disabled="true"' : ''}>${d === 'l' ? '<span class="ar">←</span>' : ''}<span class="st">${esc(s.t)}${s.sub ? `<small>${s.sub}</small>` : ''}</span>${d === 'r' ? '<span class="ar">→</span>' : ''}</button>` : '<span></span>';
+    box.innerHTML = btn('l', a.l) + btn('r', a.r) + (a.x || []).map((s, i) => `<button class="swb swb-x ${s.dis ? 'dim' : ''}" data-act="sw" data-d="x${i}" ${s.dis ? 'aria-disabled="true"' : ''}><span class="st">${esc(s.t)}${s.sub ? `<small>${s.sub}</small>` : ''}</span></button>`).join('');
+    const tl = $('#tagL', app), tr = $('#tagR', app);
+    if (tl) tl.textContent = a.l ? a.l.t : ''; if (tr) tr.textContent = a.r ? a.r.t : '';
+    const card = $('#card', app); if (card) { card.classList.remove('pv-l', 'pv-r'); card.style.setProperty('--p', 0); }
+  }
+  function actOf(d) { if (!ACTS) return null; if (d === 'l' || d === 'r') return ACTS[d]; const i = +String(d).slice(1); return (ACTS.x || [])[i]; }
+  function refuse(d, s) {
+    const card = $('#card', app); if (card) { card.classList.remove('nope'); void card.offsetWidth; card.classList.add('nope'); }
+    if (s && s.why) flash(s.why);
+    sfx.tick();
+  }
+  function runAct(d, fromSwipe) {
+    const s = actOf(d); if (!s || !ACTS || ACTS.busy) return;
+    if (s.dis) { snapBack(); return refuse(d, s); }
+    ACTS.busy = true;
+    const dir = d === 'l' ? -1 : d === 'r' ? 1 : 0;
+    flyOut(dir, fromSwipe).then(() => s.fn());
+  }
+  function snapBack() { const card = $('#card', app); if (!card) return; card.style.transition = ''; card.style.transform = ''; card.classList.remove('pv-l', 'pv-r'); card.style.setProperty('--p', 0); kbDir = 0; }
+  let flyP = Promise.resolve();
+  function flyOut(dir) {
+    const card = $('#card', app);
+    if (!card) return (flyP = Promise.resolve());
+    card.classList.remove('pv-l', 'pv-r');
+    if (RM || !dir) { card.classList.add('dip'); flyP = new Promise(r => setTimeout(r, RM ? 60 : 180)); return flyP; }
+    card.style.transition = 'transform .28s cubic-bezier(.4,.0,.9,.6), opacity .28s';
+    card.style.transform = `translateX(${dir * 140}%) rotate(${dir * 24}deg)`; card.style.opacity = '0';
+    flyP = new Promise(r => setTimeout(r, 280));
+    return flyP;
+  }
+  function cardIn() {
+    const card = $('#card', app); if (!card) return;
+    card.style.transition = 'none'; card.style.transform = RM ? '' : 'translateY(18px) scale(.94)'; card.style.opacity = RM ? '1' : '0';
+    card.classList.remove('dip', 'pv-l', 'pv-r'); void card.offsetWidth;
+    card.style.transition = 'transform .32s cubic-bezier(.2,.9,.3,1.15), opacity .25s'; card.style.transform = ''; card.style.opacity = '1';
+    if (ACTS) ACTS.busy = false;
+  }
+  function bindSwipe() {
+    const card = $('#card', app); if (!card) return;
+    let sx = 0, sy = 0, dx = 0, on = false, id = null, horiz = false;
+    const W = () => Math.max(220, card.offsetWidth);
+    const preview = d => {
+      const p = Math.min(1, Math.abs(d) / (W() * 0.32));
+      card.style.setProperty('--p', p.toFixed(2));
+      card.classList.toggle('pv-l', d < -8); card.classList.toggle('pv-r', d > 8);
+      $$('.swb-l, .swb-r', app).forEach(b => b.classList.toggle('hot', (d < -8 && b.classList.contains('swb-l')) || (d > 8 && b.classList.contains('swb-r'))));
+    };
+    card.addEventListener('pointerdown', e => {
+      if (e.button > 0 || !ACTS || ACTS.busy) return;
+      on = true; horiz = false; id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; card.style.transition = 'none';
+    });
+    card.addEventListener('pointermove', e => {
+      if (!on || e.pointerId !== id) return;
+      dx = e.clientX - sx; const dy = e.clientY - sy;
+      if (!horiz) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { on = false; snapBack(); return; } if (Math.abs(dx) > 6) { horiz = true; try { card.setPointerCapture(id); } catch (er) { /* noop */ } } }
+      if (!horiz) return;
+      card.style.transform = `translateX(${dx}px) rotate(${dx / 16}deg)`;
+      preview(dx);
+    });
+    const end = e => {
+      if (!on || (e && e.pointerId !== id)) return; on = false;
+      $$('.swb.hot', app).forEach(b => b.classList.remove('hot'));
+      if (horiz && Math.abs(dx) > W() * 0.3) { const d = dx < 0 ? 'l' : 'r'; const s = actOf(d); if (s && !s.dis) { runAct(d, true); return; } snapBack(); refuse(d, s); return; }
+      card.style.transition = 'transform .3s cubic-bezier(.2,.9,.3,1.2)'; snapBack();
+    };
+    card.addEventListener('pointerup', end); card.addEventListener('pointercancel', () => { on = false; snapBack(); });
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' && kbDir) { e.preventDefault(); runAct(kbDir < 0 ? 'l' : 'r'); } });
+  }
+  function kbSwipe(dir) {
+    const card = $('#card', app); if (!card || !ACTS || ACTS.busy) return;
+    const d = dir < 0 ? 'l' : 'r', s = actOf(d); if (!s) return;
+    if (kbDir === dir) { runAct(d); return; }
+    kbDir = dir; card.style.transition = 'transform .2s ease';
+    card.style.transform = `translateX(${dir * 22}%) rotate(${dir * 6}deg)`;
+    card.style.setProperty('--p', 1); card.classList.toggle('pv-l', dir < 0); card.classList.toggle('pv-r', dir > 0);
+  }
+  const blocks = list => list.map(g => `<div class="gain ${g.k}"${g.c ? ` style="--tc:${g.c}"` : ''}>${esc(g.t)}</div>`).join('');
+  // 選擇後：卡片飛走、再翻回來顯示結果
+  function cardOutcome(o) {
+    flyP.then(() => {
+      const body = $('#cBody', app), txt = $('#rText', app), gb = $('#rGains', app), card = $('#card', app);
+      if (!card) return;
+      card.className = 'card3 ' + (o.cls || '');
+      if (body) body.innerHTML = o.body || '';
+      if (txt) txt.innerHTML = o.text || '';
+      if (gb) gb.innerHTML = o.gains || '';
+      setActs(o.acts); cardIn();
+      const top = $('#reign', app);
+      setTimeout(() => { if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); card.focus({ preventScroll: true }); }, 60);
+    });
+  }
+
+  /* ---------------- 場景（滑卡） ---------------- */
   let R = null;
   function enterBook(id) {
     const b = byId(id), r = S.run; if (!b || !r) return;
@@ -406,12 +508,22 @@
     if (c.si >= b.scenes.length) return completeBook();
     renderScene();
   }
+  function hintLabel() {
+    const c = S.run.cur, free = c.free > 0, sight = S.run.sight > 0;
+    return { free, sight, dis: !free && !sight && S.run.spice < 2, t: free ? '預視 · 哈瓦特推算（免費）' : sight ? `預視 · 用掉一次預知（剩 ${S.run.sight}）` : '預視 · 燃燒 1 香料' };
+  }
+  function sceneActs() {
+    const c = S.run.cur, si = R.si;
+    const ban = c.ban && c.ban.si === si ? c.ban.k : null;
+    const mk = j => { const o = R.opts[j], dead = o.k === ban, dim = R.dim === j; return { t: o.t, fn: () => choose(j), dis: dead || dim, why: dead ? '這條路通往死亡，記憶已經封住了。' : dim ? '預視已經告訴你：這條路是幻象。' : '', sub: dead ? '☠ 死路' : dim ? '✕ 幻象' : '' }; };
+    return { l: mk(0), r: mk(1) };
+  }
   function renderScene() {
     const { b, si } = R, sc = b.scenes[si], c = S.run.cur;
-    R.locked = false; R.hinted = false;
+    R.locked = false; R.hinted = false; R.dim = null;
     R.opts = shuffle(sc.o.map((o, k) => Object.assign({ k }, o)));
     const dots = b.scenes.map((_, i) => `<i class="${i < si ? (R.marks[i] ? 'ok' : 'no') : i === si ? 'cur' : ''}"></i>`).join('');
-    const free = c.free > 0, sight = S.run.sight > 0;
+    const h = hintLabel();
     show(`
       <div class="chap-bar">
         <button class="btn ghost small" data-act="leave" aria-label="離開這段記憶（進度會保留）">✕</button>
@@ -419,43 +531,25 @@
         <div class="ct"><b>${esc(b.title)}</b>${esc(b.en)}</div>
         <div class="dots" aria-label="第 ${si + 1} / ${b.scenes.length} 個岔路口">${dots}</div>
       </div>
-      ${stageBlock(true, sc.title)}
-      <article class="scene">
-        <div class="place">${esc(sc.place || '')}</div>
-        <h2 tabindex="-1">${esc(sc.title)}</h2>
-        <p class="narr">${esc(sc.text)}</p>
-        <p class="q">${esc(sc.q)}</p>
-        <div class="opts" role="group" aria-label="選擇">
-          ${R.opts.map((o, j) => `<button class="opt" data-act="opt" data-i="${j}"><span class="k">${j + 1}</span><span>${esc(o.t)}</span></button>`).join('')}
-        </div>
-        <div class="hud">
-          ${hudHTML()}
-          <button class="btn small hint-btn" data-act="hint" ${!free && !sight && S.run.spice < 2 ? 'disabled' : ''}>${free ? '預視 · 哈瓦特推算（免費）' : sight ? `預視 · 用掉一次預知（剩 ${S.run.sight}）` : '預視 · 燃燒 1 香料'}</button>
-        </div>
-        <div id="result" aria-live="polite"></div>
-      </article>`, b.era, '.scene h2');
+      <div class="r-hud">${hudHTML()}<button class="btn small hint-btn" data-act="hint" ${h.dis ? 'disabled' : ''}>${h.t}</button></div>
+      ${cardHTMLs({ art: true, text: `<p class="narr">${esc(sc.text)}</p><p class="q">${esc(sc.q)}</p>`,
+        body: `<div class="c-place">${esc(sc.place || '')}</div><h2 tabindex="-1">${esc(sc.title)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, b.era, '#card');
     const spec = (SCN()[b.id] || [])[si];
-    mountStage(spec, b.id + ':' + si, { play: true, choices: R.opts.length, onNear, onPick: i => choose(i) });
+    mountStage(spec, b.id + ':' + si, { play: false });
     theme(b.era);
-    // 回溯後：致命的那條路被封住
-    if (c.ban && c.ban.si === si) {
-      const j = R.opts.findIndex(o => o.k === c.ban.k), bt = $$('.opt', app)[j];
-      if (bt) { bt.disabled = true; bt.classList.add('dead-opt'); bt.insertAdjacentHTML('beforeend', '<span class="deadmark">☠ 死路</span>'); }
-      if (PS()) PS().dimMark(j);
-      const hb = $('.hint-btn', app); if (hb) hb.disabled = true;
-    }
-    // 重新載入時仍停在死亡的那一刻
+    setActs(sceneActs()); bindSwipe();
+    if (c.ban && c.ban.si === si) { const hb = $('.hint-btn', app); if (hb) hb.disabled = true; }
     if (c.death && c.death.si === si) {
       const j = R.opts.findIndex(o => o.k === c.death.k);
-      lockForResult(j, false);
+      lockForResult(j, false, true);
       settle('death', R.opts[j], { resume: true });
     }
   }
-  function lockForResult(j, ok) {
-    R.locked = true;
-    onNear(null); const tip = $('#stageTip', app); if (tip) tip.textContent = '演出中……';
-    $$('.opt', app).forEach((bt, i) => { bt.disabled = true; if (i === j) bt.classList.add('picked', ok ? 'right' : 'wrong'); else bt.classList.add('faded'); });
+  function lockForResult(j, ok, still) {
+    R.locked = true; R.lastDir = j === 0 ? -1 : 1;
+    if (ACTS) ACTS.busy = true;
     const hb = $('.hint-btn', app); if (hb) hb.disabled = true;
+    if (!still && !$('#card', app).style.opacity) flyOut(R.lastDir);
   }
   function guardItem(kind) {
     const I = S.run.items;
@@ -463,12 +557,12 @@
   }
   function choose(j) {
     if (!R || R.locked) return;
-    const btns = $$('.opt', app), o = R.opts[j];
-    if (!o || (btns[j] && btns[j].disabled)) return;
+    const o = R.opts[j]; if (!o) return;
+    const a = actOf(j === 0 ? 'l' : 'r'); if (a && a.dis && !ACTS.busy) return;
     lockForResult(j, !!o.ok);
     const sc = R.b.scenes[R.si], key = R.b.id + ':' + R.si;
     if (o.ok) {
-      if (sc.g) { playGame(sc.g).then(res => { if (res.ok) addSpice(1); settle('canon', o, { game: res.ok ? 'ok' : 'skip' }); }); return; }
+      if (sc.g) { flyP.then(() => playGame(sc.g)).then(res => { if (res.ok) addSpice(1); settle('canon', o, { game: res.ok ? 'ok' : 'skip' }); }); return; }
       settle('canon', o); return;
     }
     const D = J.DEATHS[key];
@@ -480,36 +574,28 @@
     }
     settle('wrong', o);
   }
-  function putResult(html) {
-    const box = $('#result', app); if (!box) return;
-    box.innerHTML = html;
-    const sw = $('#stageWrap.sticky', app);
-    box.style.scrollMarginTop = (sw && getComputedStyle(sw).position === 'sticky' ? sw.offsetHeight + 12 : 12) + 'px';
-    const nb = $('.btn.primary', box) || $('.btn', box);
-    setTimeout(() => { if (nb) nb.focus({ preventScroll: true }); box.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); }, 120);
-  }
-  function deathCard(D) {
+  function deathActs(D) {
     const r = S.run, cost = alive('jessica') ? 1 : 2, water = r.items.water > 0, can = r.spice > cost;
-    return `<div class="res death"><div class="tag">☠ 死亡 · ${esc(D.n)}</div><p>${esc(D.d)}</p>
-      <p class="dd">另一記憶仍在你身後。你可以燃燒香料倒轉這段記憶，重新選擇——或者，接受這個結局。</p>
-      <div class="row death-acts">
-        ${water ? '<button class="btn primary" data-act="rewind" data-w="1">⚱ 飲下生命之水，回溯（免費）</button>' : ''}
-        <button class="btn ${water ? '' : 'primary'}" data-act="rewind" ${can ? '' : 'disabled'}>回溯記憶 · 燃燒 ${cost} 香料${alive('jessica') ? '（潔西卡）' : ''}</button>
-        <button class="btn ghost danger" data-act="die">接受死亡</button>
-      </div>${can ? '' : '<p class="dd">剩下的香料已不足以回溯。</p>'}</div>`;
+    return {
+      l: { t: '接受死亡', sub: '收下這個死亡結局', fn: () => { const c = S.run.cur; endRun('death-' + J.DEATHS[c.id + ':' + c.death.si].id); } },
+      r: water ? { t: '飲下生命之水，回溯', sub: '免費 · 用掉生命之水', fn: () => rewind({ w: 1 }) }
+        : { t: '回溯記憶', sub: `燃燒 ${cost} 香料${alive('jessica') ? '（潔西卡）' : ''}`, fn: () => rewind({}), dis: !can, why: '剩下的香料已不足以回溯。' },
+      x: water && can ? [{ t: `改為燃燒 ${cost} 香料回溯`, fn: () => rewind({}) }] : []
+    };
   }
   function settle(kind, o, x) {
     x = x || {};
     const r = S.run, c = r.cur, b = R.b, si = R.si, sc = b.scenes[si], key = b.id + ':' + si;
     const right = kind === 'canon';
-    if (PS() && PS().current()) { PS().beat(right ? 'canon' : 'vision'); showReplayLater(); }
-    setTimeout(() => { const tip = $('#stageTip', app); if (tip) tip.textContent = right ? '金色通道' : kind === 'death' ? '☠ 死亡' : '分歧幻象 → 真實的歷史'; }, 50);
+    if (PS() && PS().current()) PS().beat(right ? 'canon' : 'vision');
+    const tagBody = (cls, t, sub) => `<div class="c-res ${cls}"><div class="c-place">${esc(sc.title)}</div><h2>${t}</h2>${sub ? `<div class="c-hint">${sub}</div>` : ''}</div>`;
     if (kind === 'death') {
       const D = x.D || J.DEATHS[key];
-      if (!x.resume) { r.streak = 0; save(); unlock('first_death'); }
-      putResult(`<div class="res vision"><div class="tag">致命的幻象</div><p>${esc(o.r)}</p></div>${deathCard(D)}`);
-      if (!x.resume) sfx.bad();
-      if (MU() && !x.resume) MU().sfx('glitch');
+      if (!x.resume) { r.streak = 0; save(); unlock('first_death'); sfx.bad(); if (MU()) MU().sfx('glitch'); }
+      const cost = alive('jessica') ? 1 : 2;
+      cardOutcome({ cls: 'k-death', body: `<div class="c-res death"><div class="c-place">死亡</div><h2>☠ ${esc(D.n)}</h2><div class="c-hint">左滑接受死亡 · 右滑回溯</div></div>`,
+        text: `<div class="res vision"><div class="tag">致命的幻象</div><p>${esc(o.r)}</p></div><div class="res death"><div class="tag">☠ 死亡 · ${esc(D.n)}</div><p>${esc(D.d)}</p><p class="dd">另一記憶仍在你身後。你可以倒轉這段記憶重新選擇——或者，接受這個結局。${r.spice > cost || r.items.water > 0 ? '' : '剩下的香料已不足以回溯。'}</p></div>`,
+        acts: deathActs(D) });
       return;
     }
     const canon = sc.o.find(z => z.ok), gains = [];
@@ -546,10 +632,11 @@
     if (r.spice <= 0) r.over = 'depleted';
     save(); updateHud();
     const last = si === b.scenes.length - 1;
-    html += gains.map(g => `<div class="gain ${g.k}"${g.c ? ` style="--tc:${g.c}"` : ''}>${esc(g.t)}</div>`).join('');
-    const label = r.over ? '香料燒盡了…… →' : c.battle ? `⚔ 戰役：${J.BATTLES[c.battle].name} →` : last ? '收錄這段記憶 →' : '繼續 →';
-    html += `<div class="cont"><button class="btn primary ${r.over ? 'danger' : ''}" data-act="next">${label}</button></div>`;
-    putResult(html);
+    const label = r.over ? '香料燒盡了……' : c.battle ? `⚔ 戰役：${J.BATTLES[c.battle].name}` : last ? '收錄這段記憶' : '繼續';
+    const go = { t: label, fn: nextScene };
+    cardOutcome({ cls: right ? 'k-gold' : 'k-vision',
+      body: tagBody(right ? 'gold' : 'vision', right ? '金色通道' : kind === 'saved' ? '死裡逃生' : '分歧幻象', '左右滑動 · ' + label),
+      text: html, gains: blocks(gains), acts: { l: go, r: go } });
   }
   function applyRewards(key) {
     const W = J.REWARDS[key], out = [], where = '《' + R.b.title + '》';
@@ -569,11 +656,11 @@
     if (!R || R.locked || R.hinted) return;
     const c = S.run.cur, hb = $('.hint-btn', app), free = c.free > 0, sight = !free && S.run.sight > 0;
     if (!free && !sight && S.run.spice < 2) { if (hb) { hb.classList.remove('shake'); void hb.offsetWidth; hb.classList.add('shake'); } flash('最後一份香料不能拿來預視。'); return; }
-    const btns = $$('.opt', app);
-    const cand = R.opts.map((o, i) => (!o.ok && !btns[i].disabled ? i : -1)).filter(i => i >= 0);
+    const ban = c.ban && c.ban.si === R.si ? c.ban.k : null;
+    const cand = R.opts.map((o, i) => (!o.ok && o.k !== ban ? i : -1)).filter(i => i >= 0);
     if (!cand.length) return;
     const k = cand[Math.floor(Math.random() * cand.length)];
-    btns[k].disabled = true; btns[k].classList.add('dim'); if (PS()) PS().dimMark(k);
+    R.dim = k; setActs(sceneActs());
     if (free) c.free--; else if (sight) S.run.sight--; else addSpice(-1);
     R.hinted = true; save(); updateHud();
     if (hb) { hb.disabled = true; hb.textContent = free ? '哈瓦特已推算' : sight ? '預知已用' : '預視已用'; }
@@ -653,14 +740,19 @@
     const next = routeBooks(ROUTE(r.route))[r.pos];
     if (ev.id === '_shop') return renderShop();
     const E = EV.EVENTS.find(e => e.id === ev.id); if (!E) { r.event = null; save(); return renderBook(next.id); }
-    const opts = E.o.map((o, i) => {
+    const mk = (o, i) => {
       const why = needOK(o);
-      const tags = (o.cost ? `<span class="evtag cost">−${o.cost} 香料</span>` : '') + (o.p ? `<span class="evtag odds">成功率 ${Math.round(o.p * 100)}%</span>` : '') + (why ? `<span class="evtag need">${esc(why)}</span>` : '');
-      return `<button class="opt ev-opt" data-act="ev" data-i="${i}" ${why ? 'disabled' : ''}><span class="k">${i + 1}</span><span>${esc(o.t)}<span class="evtags">${tags}</span></span></button>`;
-    }).join('');
-    show(eventHead('旅途事件', E.n, E.d, next) + `<div class="opts" role="group" aria-label="怎麼做">${opts}</div><div id="result" aria-live="polite"></div></section>`, next.era, '.event h1');
+      const sub = [o.cost ? '−' + o.cost + ' 香料' : '', o.p ? '成功率 ' + Math.round(o.p * 100) + '%' : '', why].filter(Boolean).join(' · ');
+      return { t: o.t, sub: esc(sub), dis: !!why, why, fn: () => evChoose(i) };
+    };
+    show(`
+      <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
+      ${cardHTMLs({ art: true, cls: 'k-event',
+        text: `<span class="kicker">旅途事件 · 前往《${esc(next.title)}》的路上</span><p class="narr">${esc(E.d)}</p>`,
+        body: `<div class="c-place">旅途事件</div><h2>${esc(E.n)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, next.era, '#card');
     mountStage(E.st, 'event:' + E.id, { play: false });
     theme(next.era);
+    setActs({ l: mk(E.o[0], 0), r: mk(E.o[1], 1), x: E.o.slice(2).map((o, i) => mk(o, i + 2)) }); bindSwipe();
   }
   function applyFx(fx, out) {
     const r = S.run; if (!fx) return;
@@ -697,7 +789,7 @@
   function evChoose(i) {
     const r = S.run, ev = r && r.event; if (!ev || ev.id === '_shop') return;
     const E = EV.EVENTS.find(e => e.id === ev.id), o = E && E.o[i]; if (!o || needOK(o)) return;
-    $$('.ev-opt', app).forEach((b, j) => { b.disabled = true; b.classList.add(j === i ? 'picked' : 'faded'); });
+    if (ACTS) ACTS.busy = true;
     const out = [];
     if (o.cost) { addSpice(-o.cost); out.push({ t: '−' + o.cost + ' 香料（剩 ' + r.spice + '）', k: 'loss' }); }
     let fx = o.fx, ok = true;
@@ -705,10 +797,12 @@
     applyFx(fx, out);
     r.event = null; save(); updateHud();
     const next = routeBooks(ROUTE(r.route))[r.pos];
-    const head = o.p ? `<div class="tag">${ok ? '幸運站在你這邊' : '沙漠沒有眷顧你'}</div>` : '<div class="tag">結果</div>';
-    putResult(`<div class="res ${o.p && !ok ? 'vision' : 'gold'}">${head}<p>${esc(fx.r || '')}</p></div>`
-      + out.map(g => `<div class="gain ${g.k}"${g.c ? ` style="--tc:${g.c}"` : ''}>${esc(g.t)}</div>`).join('')
-      + `<div class="cont"><button class="btn primary ${r.over ? 'danger' : ''}" data-act="${r.over ? 'next-over' : 'book'}" data-id="${next.id}">${r.over ? '香料燒盡了…… →' : '繼續前往《' + esc(next.title) + '》 →'}</button></div>`);
+    const head = o.p ? (ok ? '幸運站在你這邊' : '沙漠沒有眷顧你') : '結果';
+    const go = r.over ? { t: '香料燒盡了……', fn: () => endRun('depleted') } : { t: '繼續前往《' + next.title + '》', fn: () => renderBook(next.id) };
+    cardOutcome({ cls: o.p && !ok ? 'k-vision' : 'k-gold',
+      body: `<div class="c-res"><div class="c-place">${esc(E.n)}</div><h2>${head}</h2><div class="c-hint">左右滑動 · 繼續</div></div>`,
+      text: `<div class="res ${o.p && !ok ? 'vision' : 'gold'}"><div class="tag">「${esc(o.t)}」</div><p>${esc(fx.r || '')}</p></div>`,
+      gains: blocks(out), acts: { l: go, r: go } });
     if (o.p) { if (ok) sfx.good(); else sfx.bad(); } else sfx.tick();
   }
   function goodOf(k) {
@@ -747,30 +841,31 @@
   /* ---------------- 章節回顧 ---------------- */
   function renderRecap(b, info) {
     const r = S.run, L = r ? routeBooks(ROUTE(r.route)) : [], next = r ? L[r.pos] : null, finished = r && r.pos >= L.length;
-    const scoreHTML = info ? `<div class="score">
-        <div><b>${info.c}/${info.t}</b><small>金色通道</small></div>
-        <div><b>${r.spice}</b><small>香料</small></div>
-        <div><b>${r.pos}/${L.length}</b><small>旅程</small></div></div>
-        ${info.gains.map(g => `<div class="gain spice center">${esc(g)}</div>`).join('')}` : '';
-    show(`
-      <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
-      <header class="recap-head">
-        ${glyph(b.era)}
-        <span class="kicker" style="display:block;margin-top:10px">${info ? '記憶已收錄' : '劇情摘要'}</span>
-        <h1>${esc(b.title)}</h1>
-        <span class="en">${esc(b.en)} · ${esc(b.author)} · ${b.pub}</span>
-        ${scoreHTML}
-      </header>
-      <hr class="hair">
+    const story = `<hr class="hair">
       <h3 style="font-size:19px">這部小說發生了什麼</h3>
       <ol class="timeline">${b.recap.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       <h3 style="font-size:19px">解鎖的另一記憶</h3>
-      <div class="cards">${b.cards.map(cc => cardHTML(cc, b, true)).join('')}</div>
-      <div class="row" style="justify-content:center;margin-top:30px">
-        ${info && finished ? '<button class="btn primary" data-act="finish">走向終局 →</button>'
-          : info && next ? `<button class="btn primary" data-act="onward">${r.event ? (r.event.id === '_shop' ? '路上遇見商隊……' : '踏上旅途……') : `下一部：《${esc(next.title)}》`} →</button>` : ''}
-        <button class="btn" data-act="map">返回旅程地圖</button>
-      </div>`, b.era, '.btn.primary');
+      <div class="cards">${b.cards.map(cc => cardHTML(cc, b, true)).join('')}</div>`;
+    if (!info) {
+      show(`
+        <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
+        <header class="recap-head">${glyph(b.era)}<span class="kicker" style="display:block;margin-top:10px">劇情摘要</span>
+          <h1>${esc(b.title)}</h1><span class="en">${esc(b.en)} · ${esc(b.author)} · ${b.pub}</span></header>
+        ${story}
+        <div class="row" style="justify-content:center;margin-top:30px"><button class="btn" data-act="map">返回旅程地圖</button></div>`, b.era, '.btn');
+      theme(b.era); return;
+    }
+    const label = finished ? '走向終局' : r.event ? (r.event.id === '_shop' ? '路上遇見商隊……' : '踏上旅途……') : `下一部：《${next.title}》`;
+    const go = { t: label, fn: () => (finished ? endRun(null) : ACT.onward()) };
+    show(`
+      <div class="topbar"><button class="btn ghost" data-act="map">← 旅程地圖</button>${hudHTML()}</div>
+      ${cardHTMLs({ cls: 'k-gold k-recap', glyph: `<div class="c-glyph">${glyph(b.era)}</div>`,
+        text: `<span class="kicker">記憶已收錄 · 第 ${r.pos} / ${L.length} 部</span><p class="narr">${esc(b.recap[b.recap.length - 1] || '')}</p>`,
+        body: `<div class="c-place">${esc(b.en)}</div><h2>${esc(b.title)}</h2>
+          <div class="score"><div><b>${info.c}/${info.t}</b><small>金色通道</small></div><div><b>${r.spice}</b><small>香料</small></div><div><b>${r.pos}/${L.length}</b><small>旅程</small></div></div>`,
+        after: story })}`, b.era, '#card');
+    const gb = $('#rGains', app); if (gb) gb.innerHTML = info.gains.map(g => `<div class="gain spice">${esc(g)}</div>`).join('');
+    setActs({ l: go, r: go }); bindSwipe();
     theme(b.era);
   }
   function cardHTML(c, b, open) {
@@ -1042,7 +1137,7 @@
         <p><b>同伴成長。</b>同伴從戰役與事件中累積經驗，最高 5 級；等級越高，戰場上越耐打、技能冷卻越短。戰場上還能訓練第三種兵種「重裝兵」。</p>
         <p><b>分數與成就。</b>結局會依選擇、連擊、戰役星數與剩餘香料計分，並記錄各路線的最高分；另外有 ${EV.ACHIEVEMENTS.length} 個成就等你解鎖。</p>
         <p><b>多重結局。</b>每次走錯都會讓歷史朝「機器、暴政、姊妹會、虛無、面舞者」其中之一偏移。走完路線時，若同一種偏移累積得太多，就會抵達那條分歧結局；否則抵達路線自己的結局，一步不錯就是完美結局。加上死亡與枯竭，共有 ${Object.keys(J.ENDINGS).length} 種結局。</p>
-        <p>每個岔路口上方都有一個像素舞台：用 ← → 鍵（手機可點畫面或按 ◀ ▶）走動人物，走到光柱下按空白鍵做出選擇；直接點下方的文字選項也可以。進度會自動存在這台裝置的瀏覽器裡，也可以把遊戲安裝成 App 離線遊玩。</p>
+        <p><b>滑卡操作。</b>就像《王朝》（Reigns）：每個岔路口、每段旅途事件都是一張卡。把卡片往左或往右滑就是做出選擇，拖曳時卡片頂端會浮現那一邊的選項；選完後同一張卡會播放像素演出並翻出結果，再滑一次就繼續。電腦上也可以按 ← → 方向鍵（再按一次確認）、數字鍵 1 2，或直接點卡片下方的按鈕。進度會自動存在這台裝置的瀏覽器裡，也可以把遊戲安裝成 App 離線遊玩。</p>
       </div>
       <h3 style="font-size:19px;margin-top:26px">收錄書目（依出版年份）</h3>
       <table class="biblio"><thead><tr><th>年份</th><th>本遊戲譯名</th><th>原書名</th><th>作者</th></tr></thead><tbody>${rows}</tbody></table>
@@ -1351,6 +1446,7 @@
     book: d => renderBook(d.id),
     enter: d => enterBook(d.id),
     opt: d => choose(+d.i),
+    sw: d => runAct(d.d),
     hint: hint,
     next: nextScene,
     rewind: d => rewind(d),
@@ -1384,31 +1480,22 @@
   window.addEventListener('keydown', e => {
     if (!ov.hidden) { if (G && G.onKey && G.onKey(e, 'down')) return; return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (R && !R.locked && PS() && PS().current()) {
-      const k = e.key;
-      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); PS().input(-1); return; }
-      if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); PS().input(1); return; }
-      const ae = document.activeElement, onCtl = ae && /^(BUTTON|A|INPUT|TEXTAREA)$/.test(ae.tagName);
-      if ((k === ' ' || k === 'Enter') && !onCtl && PS().current().near != null) { e.preventDefault(); PS().interact(); return; }
+    const card = $('#card', app);
+    if (card && ACTS && !ACTS.busy) {
+      const k = e.key, ae = document.activeElement, onCtl = ae && ae !== card && /^(BUTTON|A|INPUT|TEXTAREA)$/.test(ae.tagName);
+      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); kbSwipe(-1); return; }
+      if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); kbSwipe(1); return; }
+      if ((k === 'Enter' || k === ' ') && kbDir && !onCtl) { e.preventDefault(); runAct(kbDir < 0 ? 'l' : 'r'); return; }
+      if (k === 'Escape' && kbDir) { snapBack(); return; }
+      if (k === '1') { runAct('l'); return; }
+      if (k === '2') { runAct('r'); return; }
+      if (/^[3-5]$/.test(k) && actOf('x' + (+k - 3))) { runAct('x' + (+k - 3)); return; }
     }
-    if (R && !R.locked && /^[1-4]$/.test(e.key)) {
-      const i = +e.key - 1; if (R.opts && R.opts[i]) { e.preventDefault(); choose(i); }
-    } else if (R && !R.locked && (e.key === 'h' || e.key === 'H')) {
-      hint();
-    } else if (!R && /^[1-4]$/.test(e.key)) {
-      const bt = $$('.ev-opt', app)[+e.key - 1];
-      if (bt && !bt.disabled) { e.preventDefault(); evChoose(+e.key - 1); }
-    }
+    if (R && !R.locked && (e.key === 'h' || e.key === 'H')) hint();
   });
   window.addEventListener('keyup', e => {
     if (!ov.hidden && G && G.onKey) { G.onKey(e, 'up'); return; }
     if (PS() && /^(ArrowLeft|ArrowRight|a|A|d|D)$/.test(e.key)) PS().input(0);
-  });
-  // 點畫面走動、按住方向鍵按鈕
-  app.addEventListener('click', e => {
-    if (e.target.id !== 'stage' || !R || R.locked || !PS() || !PS().current()) return;
-    const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * PS().W;
-    const m = PS().pickAt(x); PS().walkTo(m ? m.x : x);
   });
   app.addEventListener('pointerdown', e => { const b = e.target.closest('[data-mv]'); if (b && PS()) { e.preventDefault(); PS().input(+b.dataset.mv); } });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => app.addEventListener(ev, e => { const b = e.target.closest && e.target.closest('[data-mv]'); if (b && PS()) PS().input(0); }, true));

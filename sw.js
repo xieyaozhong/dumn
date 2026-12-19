@@ -1,5 +1,5 @@
 /* 金色通道 · 離線快取 */
-const VERSION = 'golden-path-v6';
+const VERSION = 'golden-path-v7';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/data-1.js', './js/data-2.js', './js/data-3.js', './js/data-4.js',
