@@ -665,3 +665,20 @@ button, [data-act], [data-r], [data-g], .opt, .node, .chip, .dep, .good { touch-
 .r-gains { text-align: center; }
 .r-gains .gain:not(.meter) { display: block; }
 @media (prefers-reduced-motion: reduce) { .mt .ic, .mt.warn .ic { animation: none !important; } .mt .ic .fg { transition: none; } }
+
+/* ---------- 戰役卡牌與同伴劇情卡 ---------- */
+.glyph-x { font: 700 22px var(--sans); color: #ff9a6a; width: 28px; text-align: center; }
+.bt-pips { display: flex; gap: 6px; }
+.bt-pips i { width: 10px; height: 10px; border-radius: 3px; background: rgba(255, 240, 210, .14); transform: rotate(45deg); }
+.bt-pips i.cur { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.bt-pips i.ok { background: var(--gold); }
+.bt-pips i.no { background: var(--red); }
+.card3.k-battle { border-color: rgba(255, 140, 90, .6); background: linear-gradient(180deg, #2c1a12, #1a0f0a); box-shadow: 0 18px 40px rgba(0, 0, 0, .55), 0 0 28px rgba(255, 120, 60, .16); }
+.card3.k-battle .c-place { color: #ff9a6a; }
+.bt-brief { color: var(--ink2); font-size: 15px !important; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.bt-stars { font-size: 30px; letter-spacing: 6px; color: var(--gold); text-shadow: 0 0 12px rgba(242, 194, 90, .5); margin-top: 4px; }
+.card3.k-comp { border-color: color-mix(in srgb, var(--pc, #b9a3ea) 50%, var(--line2)); }
+.c-portrait { position: relative; display: grid; place-items: center; height: 150px; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--pc) 35%, transparent), transparent 68%); }
+.c-portrait span { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; border: 2px solid var(--pc); font: 700 40px var(--serif); color: #fff4dc;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--pc) 55%, #1a120c), #1a120c 75%); box-shadow: 0 0 24px color-mix(in srgb, var(--pc) 45%, transparent); }
+.c-portrait small { position: absolute; top: 12px; right: 14px; font: 700 12px var(--sans); color: #ffe08a; border: 1px solid rgba(255, 224, 138, .45); border-radius: 6px; padding: 1px 6px; }

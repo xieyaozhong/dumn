@@ -36,14 +36,14 @@
   /* ---------- 道具 ---------- */
   // use：story（劇情自動觸發）、battle（戰場主動）、passive（戰場被動）；use 可多種
   const ITEMS = {
-    stillsuit: { n: '保水服', e: 'Stillsuit', i: '💧', cons: 1, guard: 'desert', d: '劇情：替你擋下一次「沙漠」中的死亡（用後毀損）。戰場：沙地上的英雄會慢慢恢復。' },
-    shield:    { n: '護盾腰帶', e: 'Holtzman Shield', i: '◈', cons: 1, guard: 'blade', d: '劇情：替你擋下一次「刀刃」下的死亡（用後毀損）。戰場：英雄受到的傷害減少三成。' },
+    stillsuit: { n: '保水服', e: 'Stillsuit', i: '💧', cons: 1, guard: 'desert', d: '替你擋下一次「沙漠」中的死亡（用後毀損）。' },
+    shield:    { n: '護盾腰帶', e: 'Holtzman Shield', i: '◈', cons: 1, guard: 'blade', d: '替你擋下一次「刀刃」下的死亡；戰役中夥伴請戰失敗時，也能替他擋下致命傷（用後毀損）。' },
     snooper:   { n: '毒物探測器', e: 'Poison Snooper', i: '☍', cons: 1, guard: 'poison', d: '劇情：替你擋下一次「毒」造成的死亡（用後毀損）。' },
     water:     { n: '生命之水', e: 'Water of Life', i: '⚱', cons: 1, guard: 'any', d: '劇情：死亡時可免費回溯記憶一次（用後耗盡）。' },
-    crysknife: { n: '晶牙匕首', e: 'Crysknife', i: '⚔', d: '戰場：所有英雄攻擊力提高三成。' },
-    carryall:  { n: '吊運機', e: 'Carryall', i: '⛟', d: '戰場：沙蟲襲擊採集車時，吊運機會把它救走。' },
-    thumper:   { n: '重擊器', e: 'Thumper', i: '◎', bat: 'thumper', d: '戰場（僅沙漠）：插在指定地點，數秒後引來沙蟲吞噬附近所有人——敵我不分。每場戰役可用一次。' },
-    atomics:   { n: '家族原子彈', e: 'Family Atomics', i: '☢', cons: 1, bat: 'atomics', d: '戰場：在指定地點引爆，摧毀範圍內的一切（用後耗盡）。' }
+    crysknife: { n: '晶牙匕首', e: 'Crysknife', i: '⚔', d: '戰役中：夥伴請戰的成功率提高一成。' },
+    carryall:  { n: '吊運機', e: 'Carryall', i: '⛟', d: '戰役中：每場戰役第一次受挫時，吊運機會把局面拉回來。' },
+    thumper:   { n: '重擊器', e: 'Thumper', i: '◎', bat: 'thumper', d: '沙漠戰役中：召來沙蟲，讓一張戰況必定成功。每場戰役可用一次。' },
+    atomics:   { n: '家族原子彈', e: 'Family Atomics', i: '☢', cons: 1, bat: 'atomics', d: '戰役中：讓一張戰況必定成功（用後耗盡）。' }
   };
 
   /* ---------- 路線 ---------- */

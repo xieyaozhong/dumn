@@ -246,7 +246,7 @@
           <span class="kicker">A Dune Chronicle Game</span>
           <h2>沙丘全編年 · 互動冒險</h2>
           <span class="en">Twenty-three novels. Fifteen thousand years. One path.</span>
-          <p>走過全部 ${BOOKS.length} 部《沙丘》小說的劇情。像《王朝》一樣左滑右滑，在每一個歷史岔路口選出真正發生過的路——香料就是你的生命，走錯會流失，某些錯誤會直接讓你死去。途中招募同伴、收集道具，並在六場即時戰略戰役中奪取香料。</p>
+          <p>走過全部 ${BOOKS.length} 部《沙丘》小說的劇情。像《王朝》一樣左滑右滑，在每一個歷史岔路口選出真正發生過的路——香料就是你的生命，走錯會流失，某些錯誤會直接讓你死去。途中招募同伴、收集道具，並在六場卡牌戰役中奪取香料。</p>
           <div class="title-menu">
             ${r ? `<button class="btn primary" data-act="continue">繼續旅程 · ${esc(rt.name)}（${Math.min(r.pos + 1, L.length)}/${L.length} · 香料 ${Math.max(0, r.spice)}）</button>
               <button class="btn" data-act="routes">開始新的旅程</button>`
@@ -569,6 +569,7 @@
     const c = r.cur;
     R = { b, si: c.si, c: c.c, marks: c.marks.slice() };
     if (c.battle) return openBattle(c.battle);
+    if (c.inter) return renderInterlude();
     if (c.si >= b.scenes.length) return completeBook();
     renderScene();
   }
@@ -748,6 +749,8 @@
     if (c.battle) return openBattle(c.battle);
     if (c.fate) { const F = J.FATE[c.fate]; if (alive(F.who)) { fall(F.who, F.d); flash(F.d, 5200); } c.fate = null; save(); }
     R.si = c.si;
+    if (c.inter) return renderInterlude();
+    if (R.si > 0) { const it = rollInterlude(); if (it) { c.inter = it; save(); return renderInterlude(); } }
     if (R.si < R.b.scenes.length) renderScene(); else completeBook();
   }
   function completeBook() {
@@ -834,7 +837,7 @@
     if (fx.xp) { const ids = aliveIds(); ids.forEach(id => giveXP(id, fx.xp, out)); if (ids.length) out.push({ t: '全隊同伴 +' + fx.xp + ' 經驗', k: 'recruit' }); }
     if (fx.sight) { r.sight = Math.min(5, (r.sight || 0) + fx.sight); out.push({ t: '◉ 得到 ' + fx.sight + ' 次預知（共 ' + r.sight + '）', k: 'streak' }); }
     if (fx.tag) { r.tags[fx.tag] = (r.tags[fx.tag] || 0) + 1; r.lastTag = fx.tag; out.push({ t: '歷史向「' + J.TAGS[fx.tag].n + '」偏移了一步（' + r.tags[fx.tag] + '）', k: 'tag', c: J.TAGS[fx.tag].c }); }
-    if (fx.merc) { r.merc = (r.merc || 0) + fx.merc; out.push({ t: '下一場戰役多 ' + fx.merc + ' 名戰士（共 ' + r.merc + '）', k: 'recruit' }); }
+    if (fx.merc) { r.merc = (r.merc || 0) + fx.merc; out.push({ t: '援軍加入：下一場戰役每個戰術成功率 +10%', k: 'recruit' }); }
     if (fx.recruitAny) {
       const pool = Object.keys(J.COMPANIONS).filter(id => !r.party[id]);
       if (pool.length) { const id = pool[Math.floor(Math.random() * pool.length)]; recruit(id, '旅途中'); out.push({ t: '＋ ' + CN(id) + '（' + J.COMPANIONS[id].role + '）加入了你的隊伍', k: 'recruit', c: J.COMPANIONS[id].c }); }
@@ -949,7 +952,7 @@
       const lv = lvOf(p), nx = nextXP(p);
       return `<li class="comp ${p.alive ? '' : 'dead'}" style="--pc:${c.c}"><b>${esc(c.n)}${p.ghola ? '（死靈）' : ''} <em class="lv">Lv${lv}</em></b><small>${esc(c.role)} · ${p.alive ? '同行中' : '已陣亡'} · 經驗 ${p.xp || 0}${nx != null ? '/' + nx : '（滿級）'}</small>
         ${nx != null && p.alive ? `<i class="xpbar"><i style="width:${Math.min(100, ((p.xp || 0) - EV.LEVELS[lv - 1]) / (nx - EV.LEVELS[lv - 1]) * 100).toFixed(0)}%"></i></i>` : ''}
-        <p>戰場技能「${esc(c.ab.n)}」：${esc(c.ab.d)}${c.pas ? '<br>旅程中：' + esc(c.pas) : ''}</p>${p.alive ? '' : `<p class="dd">${esc(p.died || '')}</p>`}</li>`;
+        <p>戰役中：${esc(JC.HEROIC[id] ? JC.HEROIC[id].t : '')}（等級越高越容易成功）${c.pas ? '<br>旅程中：' + esc(c.pas) : ''}</p>${p.alive ? '' : `<p class="dd">${esc(p.died || '')}</p>`}</li>`;
     }).join('') || '<li class="empty">還沒有同伴。沿著真實的歷史走，或在戰場上救出他們。</li>';
     const items = Object.keys(r.items).filter(k => r.items[k] > 0 && J.ITEMS[k]).map(k => { const it = J.ITEMS[k]; return `<li><b>${it.i} ${esc(it.n)}${r.items[k] > 1 ? ' ×' + r.items[k] : ''}</b><p>${esc(it.d)}</p></li>`; }).join('') || '<li class="empty">行囊是空的。</li>';
     openOverlay(`<div class="kicker">行囊 · ${esc(ROUTE(r.route).name)}</div><h3 id="gTitle">人手與道具</h3>
@@ -961,102 +964,175 @@
     setTimeout(() => { const b = ov.querySelector('[data-g="close"]'); if (b) b.focus(); }, 30);
   }
 
-  /* ---------------- 戰役 ---------------- */
-  function objText(B) {
-    return B.type === 'defend' ? `守住${B.hq.n} ${B.time} 秒` : B.type === 'raid' ? `摧毀 ${B.need} 台哈肯能採集車` : `摧毀全部 ${B.foeB.length} 座敵方建築`;
+  /* ---------------- 戰役（卡牌） ---------------- */
+  const JC = window.JOURNEY_CARDS;
+  const lvBonus = id => (lvOf(S.run.party[id]) - 1) * 0.05;
+  function openBattle(bid) {
+    const r = S.run, c = r.cur, B = J.BATTLES[bid], CD = JC.BATTLE[bid];
+    if (!CD) { c.battle = null; save(); return nextScene(); }
+    if (!c.bt || c.bt.id !== bid) {
+      const heroes = shuffle2(aliveIds()).slice(0, 2);
+      const deck = CD.map((_, i) => ({ k: 'b', i }));
+      if (heroes[0]) deck.splice(1, 0, { k: 'h', who: heroes[0] });
+      if (heroes[1]) deck.splice(deck.length - 1, 0, { k: 'h', who: heroes[1] });
+      c.bt = { id: bid, deck, i: 0, pts: 0, used: {}, xp: {}, fallen: [], wins: [], rolls: deck.map(() => Math.random()), merc: r.merc || 0 };
+      r.merc = 0; save();
+    }
+    renderBattleCard(true);
   }
-  function battleGain(res, auto) {
-    if (res._g) return res._g;
-    const r = S.run, stars = auto ? Math.min(2, res.stars) : res.stars, lines = [];
+  function battleOpts(card) {
+    const r = S.run, bt = r.cur.bt, B = J.BATTLES[bt.id], plus = bt.merc ? 0.1 : 0, pct = p => Math.round(Math.min(0.97, p) * 100) + '%';
+    let l, rr;
+    if (card.k === 'h') {
+      const C = J.COMPANIONS[card.who], H = JC.HEROIC[card.who], name = C.n.split('·')[0];
+      const p = 0.78 + lvBonus(card.who) + (r.items.crysknife ? 0.1 : 0);
+      l = { t: H.t, p, hero: card.who, sub: '成功率 ' + pct(p) + ' · 失敗可能陣亡' };
+      rr = { t: '讓' + name + '留在後方', p: 0.5 + plus, sub: '成功率 ' + pct(0.5 + plus) };
+    } else {
+      const D = JC.BATTLE[bt.id][card.i];
+      l = Object.assign({}, D.l, { p: D.l.p + plus }); rr = Object.assign({}, D.r, { p: D.r.p + plus });
+      l.sub = '成功率 ' + pct(l.p); rr.sub = '成功率 ' + pct(rr.p);
+    }
+    const x = [];
+    if (card.k === 'b') {
+      if (B.terrain === 'sand' && r.items.thumper > 0 && !bt.used.thumper) x.push({ t: '◎ 插下重擊器，召來沙蟲', p: 2, item: 'thumper', sub: '必定成功 · 每場一次', w: '沙蟲從沙裡竄出，把敵陣整片吞了下去。' });
+      if (r.items.atomics > 0) x.push({ t: '☢ 引爆家族原子彈', p: 2, item: 'atomics', sub: '必定成功 · 用後耗盡', w: '天空亮起第二個太陽。等煙塵散去，敵人已經不在了。', m: 'e-5' });
+    }
+    return { l, r: rr, x };
+  }
+  function battleHead(bt) {
+    const pips = bt.deck.map((d, i) => `<i class="${i < bt.i ? (bt.wins[i] ? 'ok' : 'no') : i === bt.i ? 'cur' : ''}"></i>`).join('');
+    return `<div class="bt-pips" aria-label="戰況 ${bt.pts} 勝 / 共 ${bt.deck.length} 張">${pips}</div>`;
+  }
+  function renderBattleCard(fresh) {
+    const r = S.run, bt = r.cur.bt; if (!bt) return nextScene();
+    if (bt.i >= bt.deck.length) return finishBattle();
+    const B = J.BATTLES[bt.id], card = bt.deck[bt.i];
+    const head = card.k === 'h' ? JC.HEROIC[card.who] : JC.BATTLE[bt.id][card.i];
+    const title = card.k === 'h' ? J.COMPANIONS[card.who].n + '請戰' : head.n;
+    const o = battleOpts(card);
+    const mk = (s, d) => s && { t: s.t, sub: s.sub, m: s.m ? parseM(s.m) : null, fn: () => battleChoose(d) };
+    if (fresh || !$('.bt-pips', app)) {
+      show(`
+        <div class="chap-bar"><span class="glyph-x">⚔</span><div class="ct"><b>${esc(B.name)}</b>${esc(B.en)}</div>${battleHead(bt)}</div>
+        <div class="r-hud">${hudHTML()}</div>
+        ${cardHTMLs({ art: true, cls: 'k-battle',
+          text: `${bt.i === 0 ? `<p class="narr bt-brief">${esc(B.brief)}</p>` : ''}<p class="narr">${esc(card.k === 'h' ? head.d : head.d)}</p>`,
+          body: `<div class="c-place">戰況 ${bt.i + 1} / ${bt.deck.length}</div><h2>${esc(title)}</h2><div class="c-hint">← 滑動選擇戰術 →</div>` })}`, R ? R.b.era : 'muaddib', '#card');
+      const spec = R ? (SCN()[R.b.id] || [])[Math.max(0, r.cur.si - 1)] : null;
+      mountStage(spec, 'battle:' + bt.id, { play: false });
+      if (MU()) { MU().setTension(B.era); MU().setTheme('battle'); }
+      setActs({ l: mk(o.l, 'l'), r: mk(o.r, 'r'), x: o.x.map((s, i) => mk(s, 'x' + i)) }); bindSwipe();
+      return;
+    }
+    cardOutcome({ cls: 'k-battle', body: `<div class="c-place">戰況 ${bt.i + 1} / ${bt.deck.length}</div><h2>${esc(title)}</h2><div class="c-hint">← 滑動選擇戰術 →</div>`,
+      text: `<p class="narr">${esc(head.d)}</p>`, acts: { l: mk(o.l, 'l'), r: mk(o.r, 'r'), x: o.x.map((s, i) => mk(s, 'x' + i)) } });
+    const ph = $('.bt-pips', app); if (ph) ph.outerHTML = battleHead(bt);
+  }
+  function battleChoose(d) {
+    const r = S.run, bt = r.cur.bt; if (!bt) return;
+    const card = bt.deck[bt.i], o = battleOpts(card);
+    const s = d === 'l' ? o.l : d === 'r' ? o.r : o.x[+d.slice(1)];
+    if (!s) return;
+    const roll = bt.rolls[bt.i];
+    let ok = s.p >= 1 || roll < s.p, text, cls = 'gold';
+    const out = [];
+    if (s.item) { bt.used[s.item] = 1; if (s.item === 'atomics') { r.items.atomics--; unlock('atomics'); } else unlock('worm_feast'); }
+    if (card.k === 'h' && s.hero) {
+      const name = J.COMPANIONS[s.hero].n;
+      if (ok) { text = name + '做到了——戰況一下子扭轉過來。'; bt.xp[s.hero] = (bt.xp[s.hero] || 0) + 2; }
+      else if (r.items.shield > 0) { r.items.shield--; text = '敵人的刀鋒刺向' + name + '——護盾腰帶擋下了致命的一擊，也燒毀了。' + name + '撤了回來。'; cls = 'vision'; }
+      else { text = name + '衝得太深，倒在了敵陣之中。'; cls = 'vision'; fall(s.hero, '戰死於' + J.BATTLES[bt.id].name + '。'); bt.fallen.push(s.hero); out.push({ t: '† ' + name + '陣亡', k: 'loss' }); }
+    } else {
+      const D = card.k === 'b' ? JC.BATTLE[bt.id][card.i] : null;
+      if (!ok && r.items.carryall && !bt.used.carry) { bt.used.carry = 1; ok = true; text = '眼看就要失敗，吊運機從天而降，把局面硬是拉了回來。'; }
+      else text = ok ? (s.w || '戰術奏效了。') : (D ? D.f : '這一步沒能成功。');
+      if (!ok) cls = 'vision';
+    }
+    if (ok) bt.pts++;
+    bt.wins[bt.i] = ok;
+    if (s.m) applyM(parseM(s.m), out);
+    bt.i++; save(); updateHud();
+    if (ok) sfx.good(); else sfx.bad();
+    const last = bt.i >= bt.deck.length;
+    const go = r.over ? { t: overLabel(), fn: () => endRun(r.over) } : { t: last ? '清點戰果' : '下一張戰況', fn: () => renderBattleCard(false) };
+    cardOutcome({ cls: ok ? 'k-gold' : 'k-vision', body: `<div class="c-res ${ok ? 'gold' : 'vision'}"><div class="c-place">「${esc(s.t.replace(/^[◎☢] /, ''))}」</div><h2>${ok ? '奏效' : '受挫'}</h2><div class="c-hint">戰況 ${bt.pts} 勝 / ${bt.i} 張</div></div>`,
+      text: `<div class="res ${cls}"><div class="tag">${ok ? '戰術奏效' : '戰況受挫'}</div><p>${esc(text)}</p></div>`, gains: blocks(out), acts: { l: go, r: go } });
+    const ph = $('.bt-pips', app); if (ph) ph.outerHTML = battleHead(bt);
+  }
+  function finishBattle() {
+    const r = S.run, c = r.cur, bt = c.bt, B = J.BATTLES[bt.id], n = bt.deck.length, ratio = bt.pts / n;
+    const stars = ratio >= 0.85 ? 3 : ratio >= 0.6 ? 2 : ratio >= 0.4 ? 1 : 0, win = stars >= 1;
+    const lines = [];
     let spice = stars;
-    if (auto && res.stars > 2) lines.push({ t: '副官指揮：評分以 2 星計', k: '' });
-    if (res.win && alive('chani') && res.fallen.indexOf('chani') < 0) { spice++; lines.push({ t: '荃妮的祝福：額外 +1 香料', k: 'spice' }); }
-    lines.unshift({ t: `+${spice} 香料`, k: 'spice' });
-    let loot = null;
+    if (win && alive('chani')) { spice++; lines.push({ t: '荃妮的祝福：額外 +1 香料', k: 'spice' }); }
+    lines.unshift({ t: '+' + spice + ' 香料', k: 'spice' });
+    addSpice(spice);
     if (stars >= 3) {
       const pool = ['water', 'shield', 'snooper', 'stillsuit', 'atomics'].concat(['crysknife', 'carryall', 'thumper'].filter(k => !(r.items[k] > 0)));
-      loot = pool[Math.floor(Math.random() * pool.length)];
-      lines.push({ t: `戰利品：${J.ITEMS[loot].i} ${J.ITEMS[loot].n}`, k: 'item' });
+      const loot = pool[Math.floor(Math.random() * pool.length)]; addItem(loot);
+      lines.push({ t: '戰利品：' + J.ITEMS[loot].i + ' ' + J.ITEMS[loot].n, k: 'item' }); jlog('在' + B.name + '繳獲' + IN(loot) + '。', 'item');
     }
-    res.fallen.forEach(id => lines.push({ t: `${CN(id)}陣亡，永遠離開了隊伍`, k: 'loss' }));
-    res.recruited.forEach(id => lines.push({ t: `${CN(id)}加入了你的隊伍`, k: 'recruit' }));
-    const xp = {};
-    (res.deployed || []).forEach(id => { if (res.fallen.indexOf(id) >= 0) return; const k = (res.heroKills || {})[id] || 0; xp[id] = (res.recruited.indexOf(id) >= 0 ? 1 : 2) + (res.win ? 1 : 0) + Math.floor(k / 4); });
-    const xl = Object.keys(xp).map(id => CN(id).split('·')[0] + ' +' + xp[id]).join('、');
-    if (xl) lines.push({ t: '經驗：' + xl, k: 'recruit' });
-    res._g = { spice, loot, stars, lines, xp, canRetry: !res.win && r.spice > 1 };
-    return res._g;
+    const ups = [];
+    aliveIds().forEach(id => giveXP(id, 1 + (win ? 1 : 0) + (bt.xp[id] || 0), ups));
+    if (aliveIds().length) lines.push({ t: '同行的夥伴都累積了經驗', k: 'recruit' });
+    ups.forEach(u => lines.push(u));
+    applyM({ p: win ? 5 : -6 }, lines);
+    r.score = (r.score || 0) + stars * 150;
+    if (win) { S.won[bt.id] = true; unlock('first_win'); if (Object.keys(J.BATTLES).every(k => S.won[k])) unlock('all_battles'); }
+    if (stars >= 3) unlock('three_star');
+    r.battles[bt.id] = stars; c.battle = null; c.bt = null;
+    jlog(B.name + '：' + (win ? '勝利' : '敗退') + '，' + stars + ' 星。', win ? 'good' : 'bad');
+    save(); updateHud();
+    const stars3 = [0, 1, 2].map(i => i < stars ? '★' : '☆').join('');
+    const go = r.over ? { t: overLabel(), fn: () => endRun(r.over) } : { t: '繼續', fn: nextScene };
+    cardOutcome({ cls: win ? 'k-gold' : 'k-vision', body: `<div class="c-res ${win ? 'gold' : 'death'}"><div class="c-place">${esc(B.name)}</div><h2>${win ? '勝利' : '敗退'}</h2><div class="bt-stars">${stars3}</div></div>`,
+      text: `<div class="res ${win ? 'gold' : 'vision'}"><div class="tag">戰役結束 · 贏下 ${bt.pts} / ${n} 張戰況</div><p>${win ? '戰場上的煙塵慢慢散去。你贏了——歷史也鬆了一口氣。' : '你被迫撤退了。但真實的歷史仍然會往前走，只是少了你的功勞。'}</p></div>`,
+      gains: blocks(lines), acts: { l: go, r: go } });
+    if (MU()) MU().setTheme(R ? R.b.era : 'chronicle');
   }
-  function applyBattle(bid, res, auto) {
-    const g = battleGain(res, auto), r = S.run, B = J.BATTLES[bid];
-    addSpice(g.spice);
-    if (g.loot) { addItem(g.loot); jlog('在' + B.name + '繳獲' + IN(g.loot) + '。', 'item'); }
-    if (res.used && res.used.atomics) r.items.atomics = Math.max(0, (r.items.atomics || 0) - res.used.atomics);
-    res.recruited.forEach(id => recruit(id, B.name));
-    res.fallen.forEach(id => { if (r.party[id]) fall(id, '殞落於' + B.name + '。'); else { r.party[id] = { alive: false, at: B.name, died: '在' + B.name + '獲救後戰死。' }; jlog(CN(id) + '在' + B.name + '獲救後戰死。', 'bad'); } });
-    const ups = []; Object.keys(g.xp || {}).forEach(id => giveXP(id, g.xp[id], ups));
-    ups.forEach(u => flash(u.t, 3600));
-    r.merc = 0; S.tutRts = true;
-    applyM({ p: res.win ? 5 : -6 }, null);
-    r.score = (r.score || 0) + g.stars * 150;
-    if (res.win) { S.won[bid] = true; unlock('first_win'); if (Object.keys(J.BATTLES).every(k => S.won[k])) unlock('all_battles'); }
-    if (g.stars >= 3) unlock('three_star');
-    if ((res.wormKills || 0) >= 8) unlock('worm_feast');
-    if (res.used && res.used.atomics) unlock('atomics');
-    r.battles[bid] = g.stars; if (r.cur) r.cur.battle = null;
-    jlog(B.name + '：' + (res.win ? '勝利' : '敗退') + '，' + g.stars + ' 星。', res.win ? 'good' : 'bad');
-    save();
+
+  /* ---------------- 同伴劇情卡 ---------------- */
+  function rollInterlude() {
+    const r = S.run, c = r.cur; if (!c || c.interDone) return null;
+    const ids = aliveIds().filter(id => JC.INTER[id]); if (!ids.length) return null;
+    if (Math.random() > 0.45) return null;
+    r.seenI = r.seenI || [];
+    const opts = [];
+    ids.forEach(id => JC.INTER[id].forEach((_, i) => { if (r.seenI.indexOf(id + ':' + i) < 0) opts.push({ who: id, i }); }));
+    if (!opts.length) return null;
+    return opts[Math.floor(Math.random() * opts.length)];
   }
-  function openBattle(bid) {
-    const B = J.BATTLES[bid], r = S.run;
-    if (!window.RTS) { r.cur.battle = null; save(); return nextScene(); }
-    const avail = Object.keys(r.party).filter(alive);
-    let pick = avail.slice(0, 4), ctl = null;
-    const third = B.type === 'defend' ? `${B.hq.n}保有七成耐久` : B.type === 'destroy' ? `${B.par} 秒內完成` : `收集 ${B.bonus} 香料`;
-    const passives = ['crysknife', 'shield', 'stillsuit', 'carryall'].filter(k => r.items[k] > 0 && (k !== 'carryall' || B.fields) && (k !== 'stillsuit' || B.terrain === 'sand'));
-    const actives = (r.items.thumper && B.terrain === 'sand' ? ['thumper'] : []).concat(r.items.atomics > 0 ? ['atomics'] : []);
-    function brief() {
-      openOverlay(`<div class="kicker">戰役 · ${esc(R ? R.b.title : '')}</div><h3 id="gTitle">${esc(B.name)}</h3><span class="en">${esc(B.en)}</span>
-        <p class="g-desc">${esc(B.brief)}</p>
-        <div class="brief"><div><small>目標</small><span>${objText(B)}</span></div><div><small>敵軍</small><span>${RTS.FAC[B.foe].n}</span></div><div><small>時限</small><span>${B.time} 秒</span></div></div>
-        <h4 class="h4">出戰英雄 <small>（最多 4 位，英雄陣亡就會永遠離隊）</small></h4>
-        <div class="deploy">${avail.length ? avail.map(id => { const C = J.COMPANIONS[id]; return `<button class="dep ${pick.indexOf(id) >= 0 ? 'on' : ''}" data-g="dep:${id}" aria-pressed="${pick.indexOf(id) >= 0}" style="--pc:${C.c}"><b>${esc(C.n)} <em class="lv">Lv${lvOf(r.party[id])}</em></b><small>${esc(C.ab.n)}：${esc(C.ab.d)}</small></button>`; }).join('')
-          : '<p class="g-desc">沒有能出戰的同伴——只能靠士兵了。戰場上也許有人在等你去救。</p>'}</div>
-        ${r.merc ? `<p class="g-desc small">⚔ ${r.merc} 名傭兵會在開戰時加入你的陣中。</p>` : ''}
-        ${actives.length || passives.length ? `<p class="g-desc small">帶上戰場的道具：${actives.concat(passives).map(k => J.ITEMS[k].i + ' ' + J.ITEMS[k].n).join('、')}</p>` : ''}
-        <p class="g-desc small">評分：達成目標 ★、出戰英雄全數生還 ★、${third} ★——每顆星換 1 香料。拖曳框選或點選部隊，再點地面前進、點敵人攻擊。</p>
-        <div class="g-actions"><button class="btn primary" data-g="fight">開戰 →</button><button class="btn" data-g="auto">交給副官指揮（最多 2 星）</button></div>`, 'wide');
-      G = {
-        onAction: a => {
-          if (a.indexOf('dep:') === 0) {
-            const id = a.slice(4), i = pick.indexOf(id);
-            if (i >= 0) pick.splice(i, 1); else if (pick.length < 4) pick.push(id); else { flash('最多只能帶 4 位英雄。'); return; }
-            const bt = ov.querySelector(`[data-g="dep:${id}"]`); if (bt) { bt.classList.toggle('on', pick.indexOf(id) >= 0); bt.setAttribute('aria-pressed', pick.indexOf(id) >= 0); }
-          } else if (a === 'fight') fight(false);
-          else if (a === 'auto') fight(true);
-        },
-        onKey: () => false
-      };
-      setTimeout(() => { const b = ov.querySelector('[data-g="fight"]'); if (b) b.focus(); }, 40);
-      if (MU()) { MU().setTension(B.era); }
-    }
-    function fight(auto) {
-      const card = ov.querySelector('.ov-card'); card.classList.add('rts-card');
-      if (MU()) MU().push('battle');
-      const levels = {}; Object.keys(r.party).forEach(id => { levels[id] = lvOf(r.party[id]); });
-      const ctx = { heroes: pick.slice(), items: Object.assign({}, r.items), taken: Object.keys(r.party), auto, seed: (Date.now() & 0xffff) + 1,
-        merc: r.merc || 0, levels, tutorial: !S.tutRts && !auto,
-        sfx: k => { if (MU()) MU().sfx(k === 'thump' ? 'hit' : k); }, preview: res => battleGain(res, auto) };
-      ctl = RTS.start(card, B, ctx, out => {
-        if (MU()) MU().pop();
-        if (out.action === 'retry') { addSpice(-1); jlog('在' + B.name + '燃燒 1 香料重新部署。', 'bad'); save(); fight(auto); return; }
-        applyBattle(bid, out.result, auto);
-        closeOverlay();
-        nextScene();
-      });
-      G = { onAction: () => {}, onKey: (e, t) => ctl.key(e, t), cleanup: () => { if (ctl) ctl.destroy(); } };
-    }
-    brief();
+  function renderInterlude() {
+    const r = S.run, c = r.cur, it = c.inter, C = J.COMPANIONS[it.who], X = JC.INTER[it.who][it.i];
+    const mk = (o, d) => {
+      const why = o.cost && r.spice <= o.cost ? '香料不足' : '';
+      const sub = [o.cost ? '−' + o.cost + ' 香料' : '', o.p ? '成功率 ' + Math.round(o.p * 100) + '%' : '', why].filter(Boolean).join(' · ');
+      return { t: o.t, sub: esc(sub), m: o.fx && o.fx.m ? parseM(o.fx.m) : null, dis: !!why, why, fn: () => interChoose(d) };
+    };
+    show(`
+      <div class="chap-bar"><button class="btn ghost small" data-act="leave" aria-label="離開這段記憶（進度會保留）">✕</button>${glyph(R.b.era)}<div class="ct"><b>${esc(R.b.title)}</b>同伴的時刻</div></div>
+      <div class="r-hud">${hudHTML()}</div>
+      ${cardHTMLs({ cls: 'k-comp', glyph: `<div class="c-portrait" style="--pc:${C.c}"><span>${esc(C.n.split('·')[0].slice(0, 1))}</span><small>Lv${lvOf(r.party[it.who])}</small></div>`,
+        text: `<span class="kicker">同伴的時刻 · ${esc(C.n)}</span><p class="narr">${esc(X.d)}</p>`,
+        body: `<div class="c-place">${esc(C.role)}</div><h2>${esc(X.n)}</h2><div class="c-hint">← 滑動選擇 →</div>` })}`, R.b.era, '#card');
+    setActs({ l: mk(X.l, 'l'), r: mk(X.r, 'r') }); bindSwipe();
+  }
+  function interChoose(d) {
+    const r = S.run, c = r.cur, it = c.inter; if (!it) return;
+    const X = JC.INTER[it.who][it.i], o = d === 'l' ? X.l : X.r, out = [];
+    if (o.cost) { if (r.spice <= o.cost) return; addSpice(-o.cost); out.push({ t: '−' + o.cost + ' 香料（剩 ' + r.spice + '）', k: 'loss' }); }
+    let fx = o.fx, ok = true;
+    if (o.p) { ok = Math.random() < o.p; fx = ok ? o.win : o.lose; }
+    if (fx.cxp) giveXP(it.who, fx.cxp, out), out.push({ t: CN(it.who) + ' +' + fx.cxp + ' 經驗', k: 'recruit', c: J.COMPANIONS[it.who].c });
+    applyFx(fx, out);
+    if (fx.m) applyM(parseM(fx.m), out);
+    r.seenI = r.seenI || []; r.seenI.push(it.who + ':' + it.i);
+    c.inter = null; c.interDone = true; save(); updateHud();
+    const go = r.over ? { t: overLabel(), fn: () => endRun(r.over) } : { t: '繼續', fn: nextScene };
+    cardOutcome({ cls: ok ? 'k-gold' : 'k-vision', body: `<div class="c-res"><div class="c-place">${esc(CN(it.who))}</div><h2>${esc(X.n)}</h2><div class="c-hint">左右滑動 · 繼續</div></div>`,
+      text: `<div class="res ${ok ? 'gold' : 'vision'}"><div class="tag">「${esc(o.t)}」</div><p>${esc(fx.r || '')}</p></div>`, gains: blocks(out), acts: { l: go, r: go } });
+    sfx.tick();
   }
 
   /* ---------------- 結局 ---------------- */
@@ -1201,10 +1277,11 @@
         <p><b>香料就是生命。</b>走錯一步扣 1 香料；用來預視（排除一個錯誤選項）也要 1 香料，但最後一份不能拿來預視。整部小說全部選對、通過試煉小遊戲，都能得到香料。香料歸零，旅程就以「香料枯竭」結束。</p>
         <p><b>死亡選擇。</b>有 ${Object.keys(J.DEATHS).length} 個錯誤選項會直接讓你死去。死亡時可以燃燒 2 香料（有潔西卡同行只要 1）倒轉記憶重選，或飲下生命之水免費回溯；也可以接受死亡，收下這個死亡結局。保水服、護盾腰帶、毒物探測器能各自替你擋下一種死法。</p>
         <p><b>人手與道具。</b>照著真實的歷史走，鄧肯、哈瓦特、史帝加、荃妮等人會加入你的隊伍，各有旅程中的被動效果與戰場技能；有些人會在歷史注定的時刻離開，也可能在戰場上陣亡。打開「行囊」可以查看他們與身上的道具。</p>
-        <p><b>即時戰略戰役。</b>六個章節會展開戰役：拖曳框選或點選部隊，點地面前進、點敵人攻擊；用資源訓練士兵，沙漠中派採集車收香料、躲開蟲跡；英雄技能鍵 Q W E R，空白鍵暫停。依表現得到 0–3 星，每顆星換 1 香料；三星還有戰利品。也可以交給副官自動指揮（最多 2 星）。</p>
+        <p><b>戰役卡牌。</b>六個章節會展開戰役：每場是一疊戰況卡，每張左右兩個戰術，都標明成功率。同行的夥伴會插進「請戰卡」——交給他們成功率高，但失敗可能陣亡（護盾腰帶能擋一次）；家族原子彈與重擊器是必定成功的特殊選項，晶牙匕首提高夥伴的成功率，傭兵提高所有戰術的成功率。依贏下幾張戰況得到 0–3 星，每顆星換 1 香料，三星還有戰利品。</p>
+        <p><b>同伴的劇情。</b>每部小說中途，可能依你隊伍裡的人觸發他們的個人劇情卡——鄧肯的劍術課、葛尼的巴利斯琴、哈瓦特的徹夜推算、荃妮藏在岩縫裡的水池……隊伍不同，遇到的劇情就不同。</p>
         <p><b>金色連擊與預知。</b>連續選對會累積連擊，每 3 連擊得到一次「預知」，可以免費排除一個錯誤選項；選錯或死亡會讓連擊歸零。</p>
         <p><b>旅途事件與商隊。</b>每收錄一部小說，前往下一部的路上可能遇到隨機事件：沙暴、香料噴發、面舞者的禮物、公會領航員……每個選項都標明代價與成功率，有些會把歷史推向某種偏移。走私者商隊會定期出現，可以花香料買道具、雇傭兵、請人指導同伴——但香料也是你的命。</p>
-        <p><b>同伴成長。</b>同伴從戰役與事件中累積經驗，最高 5 級；等級越高，戰場上越耐打、技能冷卻越短。戰場上還能訓練第三種兵種「重裝兵」。</p>
+        <p><b>同伴成長。</b>同伴從戰役、事件與個人劇情中累積經驗，最高 5 級；等級越高，請戰時越容易成功。</p>
         <p><b>分數與成就。</b>結局會依選擇、連擊、戰役星數與剩餘香料計分，並記錄各路線的最高分；另外有 ${EV.ACHIEVEMENTS.length} 個成就等你解鎖。</p>
         <p><b>四大勢力。</b>畫面上方有四個量表：帝國、姊妹會、人民、公會。你的每個選擇都會讓它們升降——拖曳卡片時，會變動的量表上方會出現小圓點，點越大變化越大。任何一股勢力歸零或滿格，你就會死去（身上有生命之水可以救一次）。真實的歷史不一定讓各方平衡，所以有時你得權衡：要選對，還是要活下去？走私者商隊可以花香料「平息風波」，讓最極端的勢力回穩。</p>
         <p><b>多重結局。</b>每次走錯都會讓歷史朝「機器、暴政、姊妹會、虛無、面舞者」其中之一偏移。走完路線時，若同一種偏移累積得太多，就會抵達那條分歧結局；否則抵達路線自己的結局，一步不錯就是完美結局。加上死亡、枯竭與勢力崩潰，共有 ${Object.keys(J.ENDINGS).length} 種結局。</p>
